@@ -46,6 +46,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { getCurrentUser, getUserRole } from './utils/permissions';
 import { usePlatformBrand } from './hooks/usePlatformBrand';
 import { trackScreenNavigation, installGlobalAuditHeaders } from './utils/audit-tracker';
+import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 
 // مكون التغليف الرئيسي الذي يعرض السايدبار مع الصفحات الإدارية ونقاط البيع
 const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -676,6 +677,7 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <AppRoutes />
+      <PwaInstallPrompt />
     </BrowserRouter>
   );
 };
