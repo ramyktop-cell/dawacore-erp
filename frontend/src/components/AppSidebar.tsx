@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { getCurrentUser, getUserRole, hasPermission, ROLE_LABELS, logoutUser } from '../utils/permissions';
 import { getBusinessTerminology, BusinessTerminology } from '../utils/business-terminology';
 import { usePlatformBrand } from '../hooks/usePlatformBrand';
@@ -31,10 +31,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
   const { companyBrand } = usePlatformBrand();
   const userObj = getCurrentUser();
   const userRole = getUserRole();
-  const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>({
-    'المبيعات و POS': true,
-    'المالية والتقارير': true,
-  });
+  const { pathname } = useLocation();
+  const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const handler = () => setTerms(getBusinessTerminology());
@@ -42,13 +40,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
     return () => window.removeEventListener('dawacore-business-type-changed', handler);
   }, []);
 
-  const toggleSubMenu = (title: string) => {
-    setOpenSubMenus((prev) => ({ ...prev, [title]: !prev[title] }));
-  };
-
   const rawMenuSections: { section: string; roles?: string[]; items: MenuItem[] }[] = [
     {
-      section: 'العمليات المباشرة',
+      section: 'الرئيسية والمبيعات',
       items: [
         {
           title: 'لوحة تحكم المدير',
@@ -100,7 +94,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
       ],
     },
     {
-      section: 'المالية والتقارير',
+      section: 'المحاسبة والتقارير',
       items: [
         {
           title: 'مركز التقارير الشامل',
@@ -188,7 +182,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
       ],
     },
     {
-      section: 'الأمان والمستخدمين',
+      section: 'المستخدمون والرقابة',
       items: [
         {
           title: 'المستخدمين والصلاحيات',
@@ -304,9 +298,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
       </div>
 
       {/* Navigation Sections */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-4 custom-scrollbar">
+      <nav aria-label="القائمة الرئيسية" className="flex-1 overflow-y-auto py-4 px-3 space-y-5 custom-scrollbar">
         {/* Quick Launch POS Button */}
-        <div className="px-1 mb-2">
+        {hasPermission(['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'CASHIER']) && <div className="px-1 mb-2">
           <NavLink
             to="/pos"
             className={({ isActive }) =>
@@ -321,23 +315,34 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
             <span className="text-base">🛒</span>
             {!isCollapsed && <span>نقطة البيع السريعة (POS)</span>}
           </NavLink>
-        </div>
+        </div>}
 
         {menuSections.map((section, sIdx) => (
           <div key={sIdx} className="space-y-1">
             {!isCollapsed && (
-              <h2 className="px-3 text-[11px] font-bold text-white/40 uppercase tracking-wider mb-1">
+              <h2 className="px-3 text-[11px] font-bold text-teal-200/80 mb-2 border-b border-white/10 pb-1.5">
                 {section.section}
               </h2>
             )}
 
             {section.items.map((item, iIdx) => {
               if (item.subItems) {
-                const isOpen = !!openSubMenus[item.title];
+                const containsActive = item.subItems.some(sub => pathname === sub.path || pathname.startsWith(`${sub.path}/`));
+                const isOpen = openSubMenus[item.title] ?? containsActive;
                 return (
                   <div key={iIdx} className="space-y-0.5">
                     <button
-                      onClick={() => toggleSubMenu(item.title)}
+                      type="button"
+                      aria-expanded={!isCollapsed && isOpen}
+                      title={item.title}
+                      onClick={() => {
+                        if (isCollapsed) {
+                          setIsCollapsed(false);
+                          setOpenSubMenus(prev => ({ ...prev, [item.title]: true }));
+                        } else {
+                          setOpenSubMenus(prev => ({ ...prev, [item.title]: !isOpen }));
+                        }
+                      }}
                       className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition ${
                         isOpen ? 'bg-white/10 text-white' : 'text-white/80 hover:bg-white/5 hover:text-white'
                       }`}
@@ -404,6 +409,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
               return (
                 <NavLink
                   key={iIdx}
+                  title={item.title}
                   to={item.path || '/'}
                   className={({ isActive }) =>
                     `flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition ${
