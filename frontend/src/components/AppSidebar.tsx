@@ -97,22 +97,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
       section: 'المحاسبة والتقارير',
       items: [
         {
-          title: 'مركز التقارير الشامل',
+          title: 'التقارير',
           icon: '📊',
-          path: '/reports',
           roles: ['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
-        },
-        {
-          title: 'التقارير المالية الأساسية',
-          icon: '📑',
-          path: '/accounting/reports',
-          roles: ['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
-        },
-        {
-          title: 'الميزانية العمومية (المركز المالي)',
-          icon: '🏛️',
-          path: '/reports/balance-sheet',
-          roles: ['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
+          subItems: [
+            { title: 'مركز التقارير الشامل', path: '/reports' },
+            { title: 'التقارير المالية الأساسية', path: '/accounting/reports' },
+            { title: 'الميزانية العمومية (المركز المالي)', path: '/reports/balance-sheet' },
+          ],
         },
         {
           title: 'السنوات المالية والإقفال',
