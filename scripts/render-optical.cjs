@@ -36,6 +36,8 @@ async function migrateOptical(db) {
         EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public'
           AND table_name='Batch' AND column_name='opticalReserved') AS stock`;
     if (state.schema !== 'public') throw Error('Unexpected schema');
+    await tx.$queryRaw`SELECT a."companyId", p."companyId", p."scalePlu", p."isWeighed"
+      FROM "AuditLog" a, "Medicine" p LIMIT 0`;
     if (state.tables === 0 && !state.stock) {
       await tx.$queryRaw`SELECT c."companyId", c."branchId", b."quantityInBase", b."medicineId",
         j."companyId", s."companyId", m."shiftId", u."companyId"

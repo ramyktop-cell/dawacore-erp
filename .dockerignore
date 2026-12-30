@@ -18,6 +18,10 @@ DawaCore-Clean-*
 *.exe
 *.dump
 *.sql
+!prisma/migrations/20261219000000_optical_prescriptions/migration.sql
+!prisma/migrations/20261220000000_optical_orders/migration.sql
+!prisma/migrations/20261221000000_optical_delivery/migration.sql
+!prisma/migrations/20261222000000_optical_aftercare/migration.sql
 *.pdf
 *.xlsx
 *.log
