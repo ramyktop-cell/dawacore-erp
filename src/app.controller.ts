@@ -11,6 +11,7 @@ export class AppController {
   getHealth() {
     return {
       status: 'ok',
+      ...(process.env.RENDER_EXTERNAL_HOSTNAME === 'dawacore-erp.onrender.com' ? { opticalPhase: 5 } : {}),
       service: 'MadarCore ERP',
       timestamp: new Date().toISOString(),
     };

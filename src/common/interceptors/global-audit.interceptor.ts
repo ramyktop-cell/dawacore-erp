@@ -4,6 +4,8 @@ import {
   ExecutionContext,
   CallHandler,
 } from '@nestjs/common';
+import { OpticalOrdersController } from '../../customers/optical-orders.controller';
+import { OpticalController } from '../../customers/optical.controller';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -17,7 +19,8 @@ export class GlobalAuditInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const httpCtx = context.switchToHttp();
     const req = httpCtx.getRequest();
-    if (!req) return next.handle();
+    // Optical writes log metadata in the same transaction, never copy the prescription body.
+    if (!req || context.getClass() === OpticalController || context.getClass() === OpticalOrdersController) return next.handle();
 
     const method = String(req.method || 'GET').toUpperCase();
     const rawUrl = String(req.originalUrl || req.url || '');

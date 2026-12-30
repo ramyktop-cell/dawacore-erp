@@ -21,7 +21,7 @@ export class AccountingService {
     referenceId?: string;
     createdBy?: string;
     lines: { accountCode: string; debit: number; credit: number; notes?: string }[];
-  }) {
+  }, transaction?: Prisma.TransactionClient) {
     if (!data.companyId) throw new BadRequestException('الشركة مطلوبة لإنشاء القيد');
     if (!data.lines || data.lines.length < 2) {
       throw new BadRequestException('القيد يجب أن يحتوي على سطرين محاسبيين على الأقل');
@@ -44,7 +44,7 @@ export class AccountingService {
       );
     }
 
-    return await this.prisma.$transaction(async (tx) => {
+    const post = async (tx: Prisma.TransactionClient) => {
       // 2. توليد رقم قيد تسلسلي (JV-2026-0001)
       const currentYear = new Date().getFullYear();
       if (data.referenceId) {
@@ -115,7 +115,8 @@ export class AccountingService {
       }
 
       return entry;
-    });
+    };
+    return transaction ? post(transaction) : this.prisma.$transaction(post);
   }
 
   /**

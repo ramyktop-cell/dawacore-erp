@@ -44,7 +44,7 @@ describe('AuthService', () => {
   }) => {
     const prisma: any = {
       user: {
-        findUnique: jest.fn().mockResolvedValue(
+        findMany: jest.fn().mockResolvedValue([
           overrides?.user ?? {
             id: 'user-1',
             username: 'cashier1',
@@ -66,7 +66,7 @@ describe('AuthService', () => {
               name: 'الفرع الرئيسي',
             },
           },
-        ),
+        ]),
       },
       companySetting: {
         findMany: jest.fn().mockResolvedValue(overrides?.settings ?? []),
@@ -119,6 +119,7 @@ describe('AuthService', () => {
       },
       select: { key: true, value: true },
     });
+    if (!('user' in result)) throw new Error('Expected authenticated user');
     expect(result.user.companyName).toBe('معرض الأناقة للملابس');
     expect(result.user.companyLogoUrl).toBe('/uploads/elegance-logo.png');
     expect(result.user.businessType).toBe('CLOTHING');
@@ -142,6 +143,7 @@ describe('AuthService', () => {
       password: 'ValidPassword123!',
     });
 
+    if (!('user' in result)) throw new Error('Expected authenticated user');
     expect(result.user.businessType).toBe('PHARMACY');
   });
 });

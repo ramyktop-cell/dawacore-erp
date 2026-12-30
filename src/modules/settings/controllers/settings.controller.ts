@@ -46,6 +46,12 @@ export class SettingsController {
     return this.service.getByCategory(this.cid(req));
   }
 
+  @Get('optical/config')
+  @Permission('sales:read')
+  optical(@Req() req: any) {
+    return this.service.getOpticalConfig(this.cid(req));
+  }
+
   @Get(':key')
   @Permission('accounting:read')
   @ApiOperation({ summary: 'جلب قيمة إعداد محدد عبر المفتاح' })

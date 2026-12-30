@@ -122,6 +122,8 @@ model MedicineUnit {
 }
 
 model Batch {
+  opticalReserved Int @default(0)
+  opticalHolds OpticalHold[]
   id                  String                 @id @default(uuid())
   batchNumber         String
   medicineId          String
@@ -365,6 +367,7 @@ model Shift {
 }
 
 model SalesInvoice {
+  opticalOrder OpticalOrder?
   id            String  @id @default(uuid())
   companyId     String
   branchId      String
@@ -415,6 +418,9 @@ model SaleInvoiceItem {
 }
 
 model CashMovement {
+  serviceCollection OpticalServiceTicket?
+  collectedOrder OpticalOrder? @relation("OpticalCollection")
+  opticalOrder OpticalOrder?
   id              String           @id @default(uuid())
   shiftId         String
   shift           Shift            @relation(fields: [shiftId], references: [id])
@@ -428,7 +434,119 @@ model CashMovement {
   @@index([shiftId, type])
 }
 
+model OpticalHold {
+  orderId String
+  slot String
+  batchId String
+  order OpticalOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  batch Batch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  @@id([orderId, slot])
+  @@index([batchId])
+}
+
+model OpticalServiceTicket {
+  id String @id @default(uuid())
+  companyId String
+  branchId String
+  requestId String
+  orderId String
+  order OpticalOrder @relation(fields:[orderId], references:[id], onDelete:Restrict)
+  kind String
+  slot String
+  reason String
+  technician String
+  lab String
+  currency String
+  status String @default("RECEIVED")
+  charge Decimal @db.Decimal(12,2)
+  labCost Decimal? @db.Decimal(12,2)
+  stockCost Decimal? @db.Decimal(14,2)
+  grossProfit Decimal? @db.Decimal(15,2)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  closedAt DateTime?
+  closedBy String?
+  journalId String? @unique
+  journal JournalEntry? @relation(fields:[journalId],references:[id],onDelete:Restrict)
+  movementId String? @unique
+  movement CashMovement? @relation(fields:[movementId],references:[id],onDelete:Restrict)
+
+  @@unique([companyId,requestId])
+  @@index([companyId,branchId,status,closedAt])
+  @@index([orderId])
+}
+
+model OpticalOrder {
+  tickets OpticalServiceTicket[]
+  status String @default("NEW")
+  holds OpticalHold[]
+  technician String?
+  labCost Decimal? @db.Decimal(12,2)
+  inspection String?
+  readyAt DateTime?
+  deliveredAt DateTime?
+  deliveredBy String?
+  stockCost Decimal? @db.Decimal(14,2)
+  grossProfit Decimal? @db.Decimal(14,2)
+  collected Decimal? @db.Decimal(12,2)
+  invoiceId String? @unique
+  invoice SalesInvoice? @relation(fields:[invoiceId], references:[id], onDelete: Restrict)
+  settlementId String? @unique
+  settlement JournalEntry? @relation("OpticalSettlement",fields:[settlementId], references:[id], onDelete: Restrict)
+  finalMovementId String? @unique
+  finalMovement CashMovement? @relation("OpticalCollection",fields:[finalMovementId], references:[id], onDelete: Restrict)
+  @@index([companyId,branchId,status,dueOn])
+  id             String @id @default(uuid())
+  requestId      String
+  companyId      String
+  branchId       String
+  customerId     String
+  prescriptionId String
+  prescription   OpticalPrescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  orderNumber    String
+  createdBy      String
+  createdAt      DateTime @default(now())
+  dueOn          DateTime @db.Date
+  lab            String
+  items          Json
+  customerName   String
+  companyName    String
+  branchName     String
+  currency       String
+  total          Decimal @db.Decimal(12,2)
+  deposit        Decimal @db.Decimal(12,2)
+  movementId     String? @unique
+  movement       CashMovement? @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  journalId      String? @unique
+  journal        JournalEntry? @relation(fields: [journalId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, requestId])
+  @@unique([branchId, orderNumber])
+  @@index([companyId, branchId, customerId, createdAt])
+}
+
+model OpticalPrescription {
+  orders OpticalOrder[]
+  id          String   @id @default(uuid())
+  companyId   String
+  branchId    String
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy   String
+  examinedOn  DateTime @db.Date
+  examiner    String
+  source      String
+  rightEye    Json
+  leftEye     Json
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, branchId, customerId, examinedOn])
+}
+
 model Customer {
+  opticalPrescriptions OpticalPrescription[]
   id           String                @id @default(uuid())
   companyId    String
   company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -673,6 +791,9 @@ model Account {
 }
 
 model JournalEntry {
+  serviceSettlement OpticalServiceTicket?
+  settlementOrder OpticalOrder? @relation("OpticalSettlement")
+  opticalOrder OpticalOrder?
   id             String      @id @default(uuid())
   companyId      String
   company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)

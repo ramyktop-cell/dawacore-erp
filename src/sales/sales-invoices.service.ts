@@ -131,6 +131,9 @@ export class SalesInvoicesService {
         const baseDecimal = new Prisma.Decimal(item.quantity).times(stockMultiplier);
         if (!baseDecimal.isInteger() || baseDecimal.lessThan(1) || baseDecimal.greaterThan(2147483647)) throw new BadRequestException('كمية الفاتورة لا تطابق دقة المخزون');
         const requiredBaseQty = baseDecimal.toNumber();
+        if (batch.opticalReserved && batch.quantityInBase - batch.opticalReserved < requiredBaseQty) {
+          throw new ConflictException('الكمية المتاحة بعد حجز طلبات البصريات غير كافية');
+        }
         if (batch.quantityInBase < requiredBaseQty) {
           throw new BadRequestException(`الكمية المتاحة في الدفعة (${batch.batchNumber}) هي ${batch.quantityInBase} فقط، غير كافية لطلب ${item.quantity}`);
         }
@@ -175,7 +178,8 @@ export class SalesInvoicesService {
             medicineId: item.medicineId,
             isFrozen: false,
             expiryDate: { gt: new Date() },
-            quantityInBase: { gte: requiredBaseQty },
+            opticalReserved: batch.opticalReserved,
+            quantityInBase: { gte: requiredBaseQty + (batch.opticalReserved ?? 0) },
           },
           data: {
             quantityInBase: { decrement: requiredBaseQty },

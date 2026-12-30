@@ -7,6 +7,19 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 
 async function bootstrap() {
+  if (process.env.RENDER_EXTERNAL_HOSTNAME === 'dawacore-erp.onrender.com') {
+    const { PrismaClient } = require('@prisma/client');
+    const db = new PrismaClient();
+    try {
+      await require('../scripts/render-optical.cjs').migrateOptical(db);
+      console.log('Optical schema ready');
+    } catch (err) {
+      console.error('Optical migration failed. Release stopped.', err?.code || 'PREFLIGHT');
+      throw new Error('Optical deployment blocked');
+    } finally {
+      await db.$disconnect();
+    }
+  }
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.useBodyParser('json', { limit: '10mb' });
   app.useBodyParser('urlencoded', { limit: '10mb', extended: true });

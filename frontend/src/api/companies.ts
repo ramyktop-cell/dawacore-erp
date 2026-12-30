@@ -8,7 +8,8 @@ export interface Company {
   email?: string;
   address?: string;
   logoUrl?: string;
-  businessType?: 'PHARMACY' | 'SUPERMARKET' | 'TRADING' | 'CLOTHING';
+  businessType?: 'PHARMACY' | 'SUPERMARKET' | 'TRADING' | 'CLOTHING' | 'OPTICAL';
+  opticalMode?: 'DIRECT' | 'EXTERNAL' | 'INTERNAL' | 'BOTH';
   isActive: boolean;
   _count?: { branches: number };
 }

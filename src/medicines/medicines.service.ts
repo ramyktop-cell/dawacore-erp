@@ -105,7 +105,7 @@ export class MedicinesService {
           batches: {
             where: { branchId: { in: permittedBranchIds } },
             select: {
-              quantityInBase: true,
+              quantityInBase: true, opticalReserved: true,
               branchId: true,
               expiryDate: true,
             },
@@ -117,13 +117,13 @@ export class MedicinesService {
 
     const formattedItems = items.map((med) => {
       // إجمالي الكمية بجميع الفروع
-      const totalStockInBase = med.batches.reduce((sum, b) => sum + (b.quantityInBase || 0), 0);
+      const totalStockInBase = med.batches.reduce((sum, b) => sum + (b.quantityInBase || 0) - (b.opticalReserved ?? 0), 0);
 
       // كمية الفرع المحدد إذا تم تمرير branchId
       const branchStockInBase = branchId
         ? med.batches
             .filter((b) => b.branchId === branchId)
-            .reduce((sum, b) => sum + (b.quantityInBase || 0), 0)
+            .reduce((sum, b) => sum + (b.quantityInBase || 0) - (b.opticalReserved ?? 0), 0)
         : totalStockInBase;
 
       // العلبة الأساسية
@@ -209,7 +209,7 @@ export class MedicinesService {
             expiryDate: true,
             costPrice: true,
             salePrice: true,
-            quantityInBase: true,
+            quantityInBase: true, opticalReserved: true,
             isFrozen: true,
           },
         },
@@ -220,7 +220,7 @@ export class MedicinesService {
       throw new NotFoundException('الدواء غير موجود');
     }
 
-    const totalStockInBase = med.batches.reduce((sum, b) => sum + (b.quantityInBase || 0), 0);
+    const totalStockInBase = med.batches.reduce((sum, b) => sum + (b.quantityInBase || 0) - (b.opticalReserved ?? 0), 0);
 
     return {
       isWeighed: med.isWeighed,
@@ -252,7 +252,7 @@ export class MedicinesService {
         expiryDate: b.expiryDate,
         costPrice: Number(b.costPrice),
         salePrice: Number(b.salePrice),
-        quantityInBase: b.quantityInBase,
+        quantityInBase: b.quantityInBase - (b.opticalReserved ?? 0),
         isFrozen: b.isFrozen,
       })),
     };
@@ -290,7 +290,7 @@ export class MedicinesService {
     }) : [];
     const rawBusinessType = (settings.find(s => s.key === 'businessType') || settings.find(s => s.key === 'BUSINESS_TYPE'))?.value;
     const businessType = (rawBusinessType || '').trim().toUpperCase();
-    if (!['SUPERMARKET', 'TRADING', 'CLOTHING'].includes(businessType)) {
+    if (!['SUPERMARKET', 'TRADING', 'CLOTHING', 'OPTICAL'].includes(businessType)) {
       throw new BadRequestException('الاسم العلمي مطلوب لنشاط الصيدلية؛ تأكد من حفظ نوع النشاط في إعدادات الشركة');
     }
   }
@@ -546,7 +546,7 @@ export class MedicinesService {
         units: true,
         batches: {
           where: { isFrozen: false, ...(branchId ? { branchId } : {}) },
-          select: { quantityInBase: true, branchId: true },
+          select: { quantityInBase: true, opticalReserved: true, branchId: true },
         },
       },
       take: 24,
@@ -554,7 +554,7 @@ export class MedicinesService {
 
     return medicines.map((med) => {
       const totalStockInBase = (med.batches || []).reduce(
-        (sum, b) => sum + (b.quantityInBase || 0),
+        (sum, b) => sum + (b.quantityInBase || 0) - (b.opticalReserved ?? 0),
         0,
       );
       return {
@@ -596,7 +596,7 @@ export class MedicinesService {
         units: true,
         batches: {
           where: { isFrozen: false, ...(branchId ? { branchId } : {}) },
-          select: { quantityInBase: true, branchId: true },
+          select: { quantityInBase: true, opticalReserved: true, branchId: true },
         },
       },
     });
@@ -610,7 +610,7 @@ export class MedicinesService {
               units: true,
               batches: {
                 where: { isFrozen: false, ...(branchId ? { branchId } : {}) },
-                select: { quantityInBase: true, branchId: true },
+                select: { quantityInBase: true, opticalReserved: true, branchId: true },
               },
             },
           },
@@ -648,7 +648,7 @@ export class MedicinesService {
     }
 
     const totalStockInBase = (medicine.batches || []).reduce(
-      (sum: number, b: any) => sum + (b.quantityInBase || 0),
+      (sum: number, b: any) => sum + (b.quantityInBase || 0) - (b.opticalReserved ?? 0),
       0,
     );
 
@@ -741,7 +741,7 @@ export class MedicinesService {
         expiryDate: b.expiryDate,
         costPrice: Number(b.costPrice),
         salePrice: Number(b.salePrice),
-        quantityInBase: b.quantityInBase,
+        quantityInBase: b.quantityInBase - (b.opticalReserved ?? 0),
         isFrozen: b.isFrozen,
       })),
     }));
@@ -846,7 +846,7 @@ export class MedicinesService {
     });
 
     return medicines.slice(0, limit).map((med, idx) => {
-      const totalStockInBase = med.batches.reduce((sum, b) => sum + (b.quantityInBase || 0), 0);
+      const totalStockInBase = med.batches.reduce((sum, b) => sum + (b.quantityInBase || 0) - (b.opticalReserved ?? 0), 0);
       const defaultUnit = med.units.find((u) => u.isDefault) || med.units[0];
 
       return {
@@ -882,7 +882,7 @@ export class MedicinesService {
           expiryDate: b.expiryDate,
           costPrice: Number(b.costPrice),
           salePrice: Number(b.salePrice),
-          quantityInBase: b.quantityInBase,
+          quantityInBase: b.quantityInBase - (b.opticalReserved ?? 0),
           isFrozen: b.isFrozen,
         })),
         defaultUnit: defaultUnit

@@ -71,14 +71,14 @@ export class StockReservationService {
         WHERE "medicineId" = ${medicineId}
           AND "branchId" = ${branchId}
           AND "expiryDate" > NOW()
-          AND "quantityInBase" > 0
+          AND "quantityInBase" > "opticalReserved"
           AND "isFrozen" = FALSE
         ORDER BY "expiryDate" ASC
         FOR UPDATE
       `;
 
       // 3. التحقق من كفاية الإجمالي التراكمي
-      const totalAvailable = availableBatches.reduce((sum, b) => sum + b.quantityInBase, 0);
+      const totalAvailable = availableBatches.reduce((sum, b) => sum + b.quantityInBase - (b.opticalReserved ?? 0), 0);
       if (totalAvailable < totalRequiredBaseQty) {
         throw new ConflictException(
           `الرصيد المتاح حالياً (${totalAvailable} حبة) لا يكفي لتغطية المطلوب (${totalRequiredBaseQty} حبة).`
@@ -92,7 +92,7 @@ export class StockReservationService {
       for (const batch of availableBatches) {
         if (pendingDeduction <= 0) break;
 
-        const takeFromBatch = Math.min(batch.quantityInBase, pendingDeduction);
+        const takeFromBatch = Math.min(batch.quantityInBase - (batch.opticalReserved ?? 0), pendingDeduction);
         const newRunningBalance = batch.quantityInBase - takeFromBatch;
 
         // تحديث رصيد الدفعة الحالية

@@ -12,6 +12,7 @@ import {
 import {
   BusinessType,
   BUSINESS_PROFILES,
+  opticalModes,
   getBusinessType,
   setBusinessType,
 } from '../../utils/business-terminology';
@@ -181,6 +182,9 @@ export const SettingsPage: React.FC = () => {
         ...settingsForm,
         scaleBarcodeConfig: JSON.stringify(updatedScale),
       };
+      if ((mergedForm.businessType || mergedForm.BUSINESS_TYPE) === 'OPTICAL') {
+        mergedForm.opticalMode ||= 'DIRECT';
+      } else delete mergedForm.opticalMode;
       const payload = Object.entries(mergedForm).map(([key, value]) => ({
         key,
         value: String(value ?? ''),
@@ -470,7 +474,7 @@ export const SettingsPage: React.FC = () => {
               نوع النشاط التجاري (Business Mode):
             </label>
             <p className="text-xs text-slate-500 mb-3.5">
-              يُعدّل مسميات الشاشات والوحدات تلقائياً في كافة أنحاء النظام (صيدلية • سوبر ماركت • شركة تجارية • معرض ملابس)
+              يُعدّل مسميات الشاشات والوحدات تلقائياً في كافة أنحاء النظام (صيدلية • سوبر ماركت • شركة تجارية • معرض ملابس • بصريات)
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {(Object.values(BUSINESS_PROFILES) as Array<(typeof BUSINESS_PROFILES)[BusinessType]>).map(
@@ -514,6 +518,25 @@ export const SettingsPage: React.FC = () => {
                 },
               )}
             </div>
+            {getVal(['businessType', 'BUSINESS_TYPE'], getBusinessType()) === 'OPTICAL' &&
+              <label className="block my-4 font-bold">طريقة تشغيل البصريات
+                <select className="block w-full rounded-xl border p-3 mt-2" value={getVal(['opticalMode'], 'DIRECT')}
+                  onChange={e => setVal('opticalMode', e.target.value)}>
+                  {Object.entries(opticalModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </label>}
+            {getVal(['businessType','BUSINESS_TYPE'], getBusinessType()) === 'OPTICAL' &&
+              <label className="block my-4 font-bold">رمز حساب عربون العملاء
+                <input className="block w-full rounded-xl border p-3 mt-2" value={getVal(['opticalAdvanceAccountCode'])}
+                  onChange={e=>setVal('opticalAdvanceAccountCode',e.target.value.trim())} placeholder="حساب التزامات فرعي نشط من دليل الحسابات"/>
+                <small>مطلوب لقبض العربون النقدي فقط. يحدده محاسب الشركة.</small>
+              </label>}
+            {getVal(['businessType','BUSINESS_TYPE'], getBusinessType()) === 'OPTICAL' &&
+              <label className="block my-4 font-bold">رمز حساب تكاليف التجهيز المستحقة
+                <input className="block w-full rounded-xl border p-3 mt-2" value={getVal(['opticalLabPayableCode'])}
+                  onChange={e=>setVal('opticalLabPayableCode',e.target.value.trim())} placeholder="حساب التزامات مستقل عن العربون"/>
+                <small>تُثبت التكلفة المستحقة عند التسليم. لا تكرر تكلفة أُثبتت مسبقًا في المصروفات.</small>
+              </label>}
             {(() => {
               const previewType = (getVal(['businessType', 'BUSINESS_TYPE'], getBusinessType()) ||
                 'PHARMACY') as BusinessType;

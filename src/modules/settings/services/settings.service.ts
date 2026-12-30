@@ -1,3 +1,4 @@
+import { opticalConfig } from '../../../shared/optical';
 import { validateScaleSettings } from '../../../shared/scale-core';
 import {
   Injectable,
@@ -79,6 +80,19 @@ export class SettingsService {
     return g;
   }
 
+  private async activity(db: Pick<PrismaService, 'companySetting'>, companyId: string) {
+    const rows = await db.companySetting.findMany({
+      where: { companyId, key: { in: ['businessType', 'BUSINESS_TYPE', 'opticalMode'] } },
+      select: { key: true, value: true },
+    });
+    return new Map(rows.map(r => [r.key, r.value]));
+  }
+
+  async getOpticalConfig(companyId: string) {
+    const values = await this.activity(this.prisma, companyId);
+    return opticalConfig(values.get('businessType') ?? values.get('BUSINESS_TYPE'), values.get('opticalMode'));
+  }
+
   async bulkUpdate(
     companyId: string,
     dto: UpdateSettingsDto | { settings: Record<string, string> | any[] },
@@ -92,6 +106,12 @@ export class SettingsService {
             value: String(value),
           }));
 
+      if (items.some(i => i.key === 'opticalMode')) {
+        const values = await this.activity(tx, companyId);
+        for (const i of items) values.set(i.key, i.value);
+        const activity = values.get('businessType') ?? values.get('BUSINESS_TYPE');
+        for (const item of items.filter(i => i.key === 'opticalMode')) opticalConfig(activity, item.value);
+      }
       for (const item of items) {
         if (item.key === 'scaleBarcodeConfig') {
           try { item.value = JSON.stringify(validateScaleSettings(JSON.parse(item.value))); }
@@ -127,6 +147,10 @@ export class SettingsService {
     key: string,
     value: string,
   ): Promise<SettingResponse> {
+    if (key === 'opticalMode') {
+      const values = await this.activity(this.prisma, companyId);
+      opticalConfig(values.get('businessType') ?? values.get('BUSINESS_TYPE'), value);
+    }
     if (key === 'scaleBarcodeConfig') {
       try { value = JSON.stringify(validateScaleSettings(JSON.parse(value))); }
       catch(error) { throw new BadRequestException((error as Error).message); }

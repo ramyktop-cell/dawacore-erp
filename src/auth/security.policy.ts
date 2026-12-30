@@ -10,6 +10,7 @@ const finance = [...managers, Role.ACCOUNTANT];
 const stock = [...managers, Role.INVENTORY];
 const staff = [...finance, Role.INVENTORY, Role.CASHIER];
 export const POLICY: Record<string, readonly Role[]> = {
+ 'optical:prescriptions': managers,
  'users:directory': staff,
  'users:read': [Role.SUPER_ADMIN, Role.COMPANY_ADMIN],
  'users:write': [Role.SUPER_ADMIN, Role.COMPANY_ADMIN],

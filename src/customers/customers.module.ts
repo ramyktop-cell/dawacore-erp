@@ -1,3 +1,5 @@
+import { OpticalOrdersController } from './optical-orders.controller';
+import { OpticalController } from './optical.controller';
 import { Module } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { CustomersController } from './customers.controller';
@@ -8,7 +10,7 @@ import { ArModule } from '../modules/accounting/ar/ar.module';
 
 @Module({
   imports: [PrismaModule, AccountingReportsModule, AccountingModule, ArModule],
-  controllers: [CustomersController],
+  controllers: [CustomersController, OpticalController, OpticalOrdersController],
   providers: [CustomersService],
   exports: [CustomersService],
 })

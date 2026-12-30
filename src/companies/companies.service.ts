@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { opticalConfig } from '../shared/optical';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCompanyDto, UpdateCompanyDto } from './dto/create-company.dto';
 import { normalizeBusinessType, SupportedBusinessType } from '../auth/auth.service';
@@ -112,8 +113,13 @@ export class CompaniesService {
   async create(dto: CreateCompanyDto, actor: AuthenticatedUser) {
     this.assertSuperAdmin(actor, 'إنشاء شركة جديدة متاح لمدير النظام العام فقط');
 
+    const settings = dto.businessType ? [{ key: 'businessType', value: dto.businessType }] : [];
+    if (dto.businessType === 'OPTICAL' || dto.opticalMode !== undefined) {
+      settings.push({ key: 'opticalMode', value: opticalConfig(dto.businessType, dto.opticalMode).mode });
+    }
     const company = await this.prisma.company.create({
       data: {
+        ...(settings.length ? { settings: { create: settings } } : {}),
         name: dto.name.trim(),
         taxNumber: dto.taxNumber?.trim() || null,
         phone: dto.phone?.trim() || null,
@@ -196,6 +202,9 @@ export class CompaniesService {
 
   async update(id: string, dto: UpdateCompanyDto, actor: AuthenticatedUser) {
     this.assertCanUpdateCompany(actor, id);
+    if (dto.businessType !== undefined || dto.opticalMode !== undefined) {
+      throw new BadRequestException('غيّر النشاط ووضع البصريات من إعدادات الشركة');
+    }
     await this.findOne(id, actor);
     return this.prisma.company.update({ where: { id }, data: dto });
   }

@@ -5,7 +5,11 @@ import { companiesApi, Company } from '../../api/companies';
 import { X, Upload, Image as ImageIcon, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { compressImage, formatBytes, CompressionResult } from '../../utils/image-compression';
 
+import { BUSINESS_PROFILES, opticalModes } from '../../utils/business-terminology';
+
 interface CompanyFormData {
+  businessType?: Company['businessType'];
+  opticalMode?: Company['opticalMode'];
   name: string;
   taxNumber?: string;
   phone?: string;
@@ -92,7 +96,12 @@ export const CompanyFormModal: React.FC<Props> = ({ isOpen, onClose, company, on
   const mutation = useMutation({
     mutationFn: (data: CompanyFormData) => {
       data = { ...data, name: data.name.trim(), email: data.email?.trim() || undefined };
-      if (company) return companiesApi.update(company.id, data);
+      if (company) {
+        delete data.businessType;
+        delete data.opticalMode;
+        return companiesApi.update(company.id, data);
+      }
+      if (data.businessType !== 'OPTICAL') delete data.opticalMode;
       return companiesApi.create(data);
     },
     onSuccess: () => {
@@ -117,6 +126,18 @@ export const CompanyFormModal: React.FC<Props> = ({ isOpen, onClose, company, on
         </div>
 
         <form onSubmit={handleSubmit((data) => mutation.mutate(data))} className="space-y-4 mt-4 text-xs">
+          {!company && <>
+            <label className="block font-bold">نشاط الشركة
+              <select className="block w-full border rounded-xl p-3 mt-2" {...register('businessType')}>
+                {Object.values(BUSINESS_PROFILES).map(p => <option key={p.type} value={p.type}>{p.labelAr}</option>)}
+              </select>
+            </label>
+            {watch('businessType') === 'OPTICAL' && <label className="block font-bold">طريقة تشغيل البصريات
+              <select className="block w-full border rounded-xl p-3 mt-2" {...register('opticalMode')}>
+                {Object.entries(opticalModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>}
+          </>}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">اسم الشركة *</label>
             <input

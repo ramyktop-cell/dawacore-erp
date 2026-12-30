@@ -9,7 +9,14 @@
 
 import { useAuthStore } from '../stores/auth.store';
 
-export type BusinessType = 'PHARMACY' | 'SUPERMARKET' | 'TRADING' | 'CLOTHING';
+export type BusinessType = 'PHARMACY' | 'SUPERMARKET' | 'TRADING' | 'CLOTHING' | 'OPTICAL';
+
+export const opticalModes = {
+  DIRECT: 'بيع مباشر فقط',
+  EXTERNAL: 'معمل خارجي',
+  INTERNAL: 'معمل داخلي',
+  BOTH: 'معمل داخلي وخارجي',
+} as const;
 
 export interface BusinessTerminology {
   type: BusinessType;
@@ -103,6 +110,23 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessTerminology> = {
       PIECE: 'وحدة',
       baseUnitPlural: 'وحدة',
     },
+  },
+  OPTICAL: {
+    type: 'OPTICAL',
+    labelAr: 'بصريات',
+    icon: '👓',
+    systemSubtitle: 'إدارة الإطارات والعدسات ومبيعات البصريات',
+    inventorySectionTitle: 'مخزون البصريات',
+    catalogMenuTitle: 'الإطارات والعدسات والإكسسوارات',
+    catalogPageTitle: 'دليل أصناف البصريات',
+    catalogPageSubtitle: 'النظارات والإطارات والعدسات اللاصقة والمحاليل ومستلزماتها',
+    addNewItemButton: 'إضافة صنف بصريات',
+    itemSingular: 'صنف',
+    itemPlural: 'الأصناف',
+    scientificNameLabel: 'الماركة والموديل واللون والمقاس',
+    categoryLabel: 'فئة الصنف',
+    batchesMenuTitle: 'أرصدة البصريات ودفعات العدسات',
+    units: { BOX: 'عبوة', STRIP: 'زوج', PIECE: 'قطعة', baseUnitPlural: 'قطعة' },
   },
   CLOTHING: {
     type: 'CLOTHING',

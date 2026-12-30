@@ -49,7 +49,8 @@ if (matchUrl && matchUrl[0]) {
 }
 
 // 1. Sync Prisma schema with PostgreSQL database (disabled by default for preview/production safety)
-const shouldSyncSchema =
+const opticalRelease = process.env.RENDER_EXTERNAL_HOSTNAME === 'dawacore-erp.onrender.com';
+const shouldSyncSchema = !opticalRelease &&
   process.env.AUTO_SYNC_SCHEMA === 'true' &&
   process.env.SKIP_SCHEMA_SYNC !== 'true';
 
@@ -73,7 +74,7 @@ if (shouldSyncSchema) {
 
 // 2. Run idempotent production bootstrap (Company, Main Branch, COA, FiscalYear, Admin User, Initial Medicines)
 // Disabled by default for preview to prevent automatic account or master data creation
-const shouldBootstrap =
+const shouldBootstrap = !opticalRelease &&
   process.env.AUTO_BOOTSTRAP === 'true' &&
   process.env.SKIP_BOOTSTRAP !== 'true';
 

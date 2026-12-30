@@ -210,6 +210,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
     },
   ];
 
+  if (terms.type === 'OPTICAL') {
+    rawMenuSections[0].items.splice(1, 0, {
+      title: 'مركز البصريات', path: '/optical', icon: '👓',
+      roles: ['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'CASHIER'],
+    });
+  }
+
   // تصفية الأقسام والعناصر بناءً على صلاحيات دور المستخدم
   const menuSections = rawMenuSections
     .filter((sec) => !sec.roles || hasPermission(sec.roles))

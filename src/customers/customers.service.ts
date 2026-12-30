@@ -449,6 +449,13 @@ export class CustomersService {
     if (Number(customer.currentDebt) > 0) {
       throw new ConflictException('لا يمكن حذف عميل عليه مديونية قائمة');
     }
-    return this.prisma.customer.delete({ where: { id } });
+    try {
+      return await this.prisma.customer.delete({ where: { id } });
+    } catch (error) {
+      if (error?.code === 'P2003' && String(error.meta?.field_name).includes('OpticalPrescription')) {
+        throw new ConflictException('هذا الملف مرتبط بوصفات محفوظة. يمكنك تعطيل العميل بدلاً من حذفه');
+      }
+      throw error;
+    }
   }
 }

@@ -1,7 +1,16 @@
 import { Transform } from 'class-transformer';
-import { IsString, IsNotEmpty, IsOptional, IsEmail, IsBoolean } from 'class-validator';
+import { OPTICAL_MODES } from '../../shared/optical';
+import { IsIn, IsString, IsNotEmpty, IsOptional, IsEmail, IsBoolean } from 'class-validator';
 
 export class CreateCompanyDto {
+  @IsOptional()
+  @IsIn(['PHARMACY', 'SUPERMARKET', 'TRADING', 'CLOTHING', 'OPTICAL'])
+  businessType?: string;
+
+  @IsOptional()
+  @IsIn(OPTICAL_MODES)
+  opticalMode?: string;
+
   @IsString()
   @IsNotEmpty({ message: 'اسم الشركة مطلوب' })
   name: string;

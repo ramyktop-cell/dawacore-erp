@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { dashboardApi, DashboardOverview, DssRecommendationsResult } from '../api/dashboard';
+import { useAuthStore } from '../stores/auth.store';
+import { getBusinessTerminology } from '../utils/business-terminology';
 import { PageHeader } from '../components/common/PageHeader';
 import {
   TrendingUp,
@@ -36,6 +38,8 @@ import {
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const businessType = useAuthStore((s) => s.user?.businessType);
+  const terms = getBusinessTerminology(businessType);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [activeDssTab, setActiveDssTab] = useState<'REORDER' | 'EXPIRY' | 'DEAD_STOCK'>('REORDER');
 
@@ -131,7 +135,7 @@ export const DashboardPage: React.FC = () => {
       {/* Header */}
       <PageHeader
         title="لوحة تحكم المدير ودعم القرار (DSS & Executive Dashboard)"
-        subtitle="المتابعة الذكية للمبيعات، النواقص، قرارات التوريد والتصفية، والسيولة النقدية"
+        subtitle={terms.type==='OPTICAL'?terms.systemSubtitle:"المتابعة الذكية للمبيعات، النواقص، قرارات التوريد والتصفية، والسيولة النقدية"}
         action={
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs">
@@ -167,6 +171,10 @@ export const DashboardPage: React.FC = () => {
         }
       />
 
+      {terms.type==='OPTICAL' && <section className="rounded-2xl border border-teal-100 bg-white p-4">
+        <button className="text-teal-800 font-bold" onClick={()=>navigate('/optical')}>مركز البصريات</button>
+        <p>مبيعات اليوم {data.summary.salesToday} · فواتير البيع {data.summary.invoicesCount}</p>
+      </section>}
       {/* 🛡️ قسم إشعارات الرقابة الأمنية لنقاط البيع (عند فتح الكونسول أو محاولة التلاعب) */}
       {securityAlertsData?.alerts && securityAlertsData.alerts.length > 0 && (
         <div className="rounded-3xl border-2 border-rose-200 bg-white p-5 shadow-md space-y-3">

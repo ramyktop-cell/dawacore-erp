@@ -13,6 +13,7 @@ export const ALLOWED_BUSINESS_TYPES = [
   'SUPERMARKET',
   'TRADING',
   'CLOTHING',
+  'OPTICAL',
 ] as const;
 
 export type SupportedBusinessType = (typeof ALLOWED_BUSINESS_TYPES)[number];

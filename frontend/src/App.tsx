@@ -6,6 +6,8 @@ import { CustomerDisplayPage } from './pages/CustomerDisplayPage';
 import { CustomerStatementPage } from './pages/CustomerStatementPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { LoginPage } from './pages/LoginPage';
+import { OpticalFiles } from './pages/OpticalFiles';
+import { OpticalPage } from './pages/OpticalPage';
 import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { CompaniesPage } from './pages/CompaniesPage';
@@ -235,6 +237,16 @@ const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         } />
 
+        <Route path="/optical/files" element={
+          <ProtectedRoute allowedRoles={['SUPER_ADMIN','COMPANY_ADMIN','BRANCH_MANAGER']}>
+            <OpticalFiles />
+          </ProtectedRoute>
+        } />
+        <Route path="/optical" element={
+          <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'CASHIER']}>
+            <OpticalPage />
+          </ProtectedRoute>
+        } />
         {/* نقاط البيع والمبيعات */}
         <Route
           path="/pos"
