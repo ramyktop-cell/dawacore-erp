@@ -23,33 +23,16 @@ const releases = [
 ];
 const digest = sql => createHash('sha256').update(sql).digest('hex');
 
-// The original Render preview predates item ownership. Only populate a new
-// column if one company is proven for every product. Never change existing owners.
+// Run the same conversion twice under one transaction. Discard rehearsal changes.
 async function ensureCatalog(tx) {
-  const [schema] = await tx.$queryRaw`SELECT EXISTS (SELECT FROM information_schema.columns
+  const [schema]=await tx.$queryRaw`SELECT EXISTS(SELECT FROM information_schema.columns
     WHERE table_schema='public' AND table_name='Medicine' AND column_name='companyId') AS owned`;
-  if (schema.owned) return;
-  console.log('Checking legacy item ownership');
-  await tx.$executeRawUnsafe('LOCK TABLE "Company","Branch","Batch","PurchaseItem","PurchaseOrder","SaleInvoiceItem","SalesInvoice","Medicine" IN SHARE ROW EXCLUSIVE MODE');
-  await tx.$executeRawUnsafe(`CREATE TEMP TABLE optical_owners ON COMMIT DROP AS
-    WITH evidence AS (
-      SELECT b."medicineId" id, br."companyId" owner FROM "Batch" b JOIN "Branch" br ON br.id=b."branchId"
-      UNION SELECT i."medicineId", p."companyId" FROM "PurchaseItem" i JOIN "PurchaseOrder" p ON p.id=i."purchaseOrderId"
-      UNION SELECT i."medicineId", s."companyId" FROM "SaleInvoiceItem" i JOIN "SalesInvoice" s ON s.id=i."invoiceId"
-    ), sole AS (SELECT min(id) owner FROM "Company" HAVING count(*)=1)
-    SELECT m.id, count(DISTINCT e.owner) owners, coalesce(min(e.owner),(SELECT owner FROM sole)) owner
-    FROM "Medicine" m LEFT JOIN evidence e ON e.id=m.id GROUP BY m.id`);
-  const [summary]=await tx.$queryRaw`SELECT count(*) FILTER(WHERE owner IS NULL)::int AS unknown,
-    count(*) FILTER(WHERE owners>1)::int AS shared FROM pg_temp.optical_owners`;
-  if(summary.unknown || summary.shared){
-    console.error('Catalog ownership blocked. Unassigned:',summary.unknown,'Shared:',summary.shared);
-    throw Error('Ownership review required');
-  }
-  await tx.$executeRawUnsafe('ALTER TABLE "Medicine" ADD COLUMN "companyId" TEXT');
-  await tx.$executeRawUnsafe('UPDATE "Medicine" m SET "companyId"=o.owner FROM pg_temp.optical_owners o WHERE m.id=o.id');
-  await tx.$executeRawUnsafe('ALTER TABLE "Medicine" ALTER COLUMN "companyId" SET NOT NULL, ADD CONSTRAINT "Medicine_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"(id) ON DELETE RESTRICT ON UPDATE CASCADE');
-  await tx.$executeRawUnsafe('CREATE INDEX "Medicine_companyId_idx" ON "Medicine" ("companyId")');
-  // Keep legacy global uniqueness and leave other tenant migrations untouched.
+  if(schema.owned) return;
+  const {separateCatalog}=require('./optical-catalog.cjs');
+  await tx.$executeRawUnsafe('SAVEPOINT optical_rehearsal');
+  await separateCatalog(tx);
+  await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT optical_rehearsal');
+  await separateCatalog(tx);
 }
 
 async function migrateOptical(db) {
