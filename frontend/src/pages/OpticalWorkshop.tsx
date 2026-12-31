@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Aftercare, ServiceForm } from './OpticalAftercare';
+import { LensSummary } from './OpticalSelection';
 import type { Order } from './OpticalOrders';
 
 const stages:Record<string,string> = {NEW:'جديد',RESERVED:'محجوز',LAB:'في المعمل',INSPECTION:'فحص الجودة',READY:'جاهز للتسليم',DELIVERED:'تم التسليم'};
@@ -81,7 +82,8 @@ function Progress({order:o,done}:{order:Order;done:(saved:Order)=>Promise<void>}
     }finally{setBusy(false);}
   }
   return <div className="space-y-2 mt-4 border-t pt-3 text-sm">
-    <p>{o.items.map(i=>i.name+' ('+i.code+')').join(' · ')}</p>
+    {o.items.map(i=><p key={i.slot}>{i.slot==='frame'?'الإطار':i.slot==='right'?'اليمنى':'اليسرى'} · {i.name} ({i.code})<LensSummary lens={i.lens}/></p>)}
+    {o.items[0]?.fittingFee && <p>أجرة التركيب على العميل {money(Number(o.items[0].fittingFee))}</p>}
     <p>إجمالي الطلب {money(Number(o.total))} · العربون {money(Number(o.deposit))} · المتبقي {money(o.deliveredAt?0:due(o))} {o.currency}</p>
     {o.technician && <p>المسؤول عن التجهيز — {o.technician}</p>}
     {o.inspection && <p>نتيجة الفحص — {o.inspection}</p>}

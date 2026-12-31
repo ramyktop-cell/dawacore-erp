@@ -240,3 +240,14 @@ Antigravity has stopped editing and has not run PostgreSQL Level C or modified p
 `prisma/migrations/20261122000000_isolate_medicines_per_company/migration.sql` is ignored by the repository's broad `*.sql` rule. It must be included explicitly (for example with `git add -f` during the reviewed commit); no `.gitignore` change was made.
 
 **Implementation state:** `READY_FOR_CODEX_REVIEW_TENANT_ISOLATION`
+
+## Optical order enhancements — feat/optical-order-workflow from 0ea64f7
+Files changed
+- IMPLEMENTATION_PLAN.md, IMPLEMENTATION_REPORT.md, REVIEW_REPORT.md
+- frontend/src/pages/OpticalFiles.tsx, OpticalOrders.tsx, OpticalSelection.tsx, OpticalWorkshop.tsx
+- src/customers/optical-orders.controller.ts, optical-catalog.ts, optical-delivery.ts
+- tools/test-optical-orders.cjs, test-optical-orders-ui.cjs, test-optical-example.cjs
+
+The form displays the saved prescription and three scoped paged catalogs. Categories for frames and lenses are separated. Unclassified products have an explicit manual path. Free stock is calculated by branch at lookup and verified by the existing reservation transaction. Lens labeling supports explicit tags such as SPH -1.00 CYL -0.50 AXIS 90. Ranking within each page only compares labeled measurements. A user attestation of specialist review is required and associated with the signed-in user. It does not authenticate a second specialist.
+Optical item JSON retains lens specifications and the fitting charge. A service cannot be a standalone sales invoice row without a physical batch in this schema. The charge is separate on the optical receipt and included once with the frame in sales line totals, documented in invoice notes. This attributes the charge to the frame in per-item sales analysis. Workshop cost remains independent. Prior order snapshots deliver with no fitting charge. Deploy server and frontend together and refresh old tabs because new requests require lens fields and confirmation. No schema, migration, live company data or other activity edits.
+Local builds passed. Synthetic Chrome UI, PDF and width checks passed at 390 and 1366. Test capture retained in sidebar-release/workflow-history/optical-phase5/optical-selection-v2.png. PostgreSQL lab examples verified fee 3000, advance 40000, final 63000, invoice 103000, inventory 55000, lab 5000, gross 43000. Zero-fee and pre-upgrade order 100000, gross 40000. Also verified invalid and duplicate requests, frozen and expired stock, branch boundaries, aftercare, concurrency, rollback and stock movement counts.

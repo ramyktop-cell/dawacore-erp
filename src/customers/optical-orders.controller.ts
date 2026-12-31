@@ -1,5 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, NotFoundException, Param, Post, Query } from '@nestjs/common';
-import { IsDateString, IsIn, IsNumber, IsUUID, Matches, Max, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { categoryKind, LensOptions } from './optical-catalog';
+import { Equals, IsDefined, IsObject, ValidateNested, IsDateString, IsIn, IsNumber, IsUUID, Matches, Max, Min } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -13,6 +15,10 @@ import { opticalConfig } from '../shared/optical';
 export class OpticalOrderDto {
   @IsUUID() requestId: string;
   @IsUUID() prescriptionId: string;
+  @IsDefined() @IsObject() @ValidateNested() @Type(()=>LensOptions) rightLens: LensOptions;
+  @IsDefined() @IsObject() @ValidateNested() @Type(()=>LensOptions) leftLens: LensOptions;
+  @Equals(true) specialistConfirmed: boolean;
+  @IsNumber({maxDecimalPlaces:2}) @Min(0) @Max(9999999999.99) fittingFee: number;
   @IsUUID() frame: string;
   @IsUUID() right: string;
   @IsUUID() left: string;
@@ -129,15 +135,29 @@ export class OpticalOrdersController {
 
   @Get('customers/:customerId/orders/catalog')
   @Header('Cache-Control','private, no-store')
-  catalog(@Param('customerId') id:string,@CurrentUser() user:AuthenticatedUser,@Query('q') q='') {
+  catalog(@Param('customerId') id:string,@CurrentUser() user:AuthenticatedUser,@Query('q') q='', @Query('kind') kind='', @Query('page') page='1') {
     return this.prisma.$transaction(async tx=>{
       const {scope,config} = await this.context(tx,user,id);
       if (!config.internal && !config.external) throw new ForbiddenException();
       const term = String(q).trim().slice(0,100);
-      return tx.medicineUnit.findMany({where:{multiplier:1,price:{gt:0},medicine:{
-        companyId:scope.companyId, isWeighed:false,
-        OR:[{tradeName:{contains:term,mode:'insensitive'}},{code:{contains:term}},{barcode:{contains:term}}],
-      }},select:unitFields,orderBy:[{medicine:{tradeName:'asc'}},{id:'asc'}],take:40});
+      if (!['','frame','lens','unknown'].includes(kind)) throw new BadRequestException('فئة غير صحيحة');
+      const companyId=scope.companyId;
+      const categories=kind ? await tx.medicine.groupBy({by:['category'],where:{companyId}}) : [];
+      const match={contains:term,mode:'insensitive' as const};
+      const units=await tx.medicineUnit.findMany({where:{
+        multiplier:1,price:{gt:0},medicine:{companyId,isWeighed:false,
+          category:kind?{in:categories.filter(c=>categoryKind(c.category)===kind).map(c=>c.category)}:undefined},
+        OR:[{barcode:match},{medicine:{OR:[{tradeName:match},{code:match},{barcode:match}]}}],
+      },select:unitFields,orderBy:[{medicine:{tradeName:'asc'}},{id:'asc'}],
+        skip:40*(Math.min(10000,Math.max(1,parseInt(page,10)||1))-1),take:40});
+      const stock=await tx.batch.groupBy({by:['medicineId'],where:{
+        branchId:scope.branchId,medicineId:{in:units.map(u=>u.medicine.id)},
+        isFrozen:false,expiryDate:{gt:new Date()},
+      },_sum:{quantityInBase:true,opticalReserved:true}});
+      return units.map(u=>{
+        const sums=stock.find(b=>b.medicineId===u.medicine.id)?._sum;
+        return {...u,available:Math.max(0,(sums?.quantityInBase??0)-(sums?.opticalReserved??0))};
+      });
     });
   }
 
@@ -172,13 +192,26 @@ export class OpticalOrdersController {
       const requestId = dto.requestId;
       const dueOn = new Date(dto.dueOn);
       const deposit = new Prisma.Decimal(dto.deposit);
+      const fittingFee = new Prisma.Decimal(dto.fittingFee);
+      const options = (slot:'left'|'right')=>{
+        const lens=slot==='right'?dto.rightLens:dto.leftLens;
+        return {type:lens.type.trim(),index:lens.index,coating:lens.coating.trim(),color:lens.color.trim()};
+      };
+      if(dto.specialistConfirmed!==true || !fittingFee.isFinite() || fittingFee.lt(0) || fittingFee.dp()>2)
+        throw new BadRequestException('راجع اعتماد المختص وأجرة التركيب');
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${companyId}),hashtext(${requestId}))`;
       const prior = await tx.opticalOrder.findUnique({where:{companyId_requestId:{companyId,requestId}}});
       if (prior) {
         if (prior.customerId!==id || prior.branchId!==branchId || prior.createdBy!==user.id ||
             prior.prescriptionId!==dto.prescriptionId || prior.lab!==dto.lab || !prior.deposit.eq(deposit) ||
             !prior.total.eq(dto.quotedTotal) || prior.dueOn.getTime()!==dueOn.getTime() ||
-            slots.some((k,i)=>prior.items[i].unitId!==dto[k])) throw new ConflictException('معرّف الطلب مستخدم لطلب مختلف');
+            !fittingFee.eq(prior.items[0].fittingFee??0) ||
+            slots.some((k,i)=>{
+              if(prior.items[i].unitId!==dto[k]) return true;
+              if(k==='frame') return false;
+              const lens=options(k);
+              return Object.entries(lens).some(([key,value])=>prior.items[i].lens?.[key]!==value);
+            })) throw new ConflictException('معرّف الطلب مستخدم لطلب مختلف');
         return prior;
       }
       if (!(dto.lab==='INTERNAL' ? config.internal : config.external)) throw new ForbiddenException('المعمل غير متاح');
@@ -191,10 +224,14 @@ export class OpticalOrdersController {
       const items = slots.map(slot=>{
         const unit = units.find(u=>u.id===dto[slot]);
         if (!unit || unit.price.lte(0) || unit.price.lt(unit.minSalePrice)) throw new BadRequestException('راجع صنف الطلب وسعر القطعة');
-        return {slot,unitId:unit.id,productId:unit.medicine.id,name:unit.medicine.tradeName,code:unit.medicine.code,price:unit.price.toFixed(2)};
+        const kind=categoryKind(unit.medicine.category);
+        if(kind!=='unknown' && kind!==(slot==='frame'?'frame':'lens'))
+          throw new BadRequestException('راجع تصنيف الإطار والعدسات');
+        const detail=slot==='frame'?{fittingFee:fittingFee.toFixed(2),confirmedBy:user.id}:{lens:options(slot)};
+        return {...detail,slot,unitId:unit.id,productId:unit.medicine.id,name:unit.medicine.tradeName,code:unit.medicine.code,price:unit.price.toFixed(2)};
       });
       if (items.slice(1).some(i=>i.productId===items[0].productId)) throw new BadRequestException('اختر إطاراً مختلفاً عن العدسات');
-      const total = items.reduce((sum,i)=>sum.plus(i.price),new Prisma.Decimal(0));
+      const total = items.reduce((sum,i)=>sum.plus(i.price),fittingFee);
       if (!total.eq(dto.quotedTotal)) throw new ConflictException('تغير السعر. أعد تحميل الأصناف وراجع الإجمالي');
       if (deposit.gt(total) || deposit.lt(0)) throw new BadRequestException('العربون خارج حدود الطلب');
       const year = new Date().getFullYear();
@@ -237,7 +274,7 @@ export class OpticalOrdersController {
         prescriptionId:dto.prescriptionId,createdBy:user.id,lab:dto.lab,dueOn,items,total,deposit,movementId,journalId,
         customerName:customer.name,companyName:customer.company.name,branchName:customer.branch.name,currency:customer.company.currency}});
       await tx.auditLog.create({data:{companyId,branchId,userId:user.id,entityType:'OpticalOrder',entityId:orderId,
-        action:'OPTICAL_ORDER_CREATED',changes:{orderNumber,total:total.toFixed(2),deposit:deposit.toFixed(2)}}});
+        action:'OPTICAL_ORDER_CREATED',changes:{orderNumber,fittingFee:fittingFee.toFixed(2),confirmedBy:user.id,total:total.toFixed(2),deposit:deposit.toFixed(2)}}});
       return order;
     },{timeout:15000});
   }

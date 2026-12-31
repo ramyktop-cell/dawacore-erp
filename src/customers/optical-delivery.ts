@@ -17,7 +17,7 @@ export class WorkshopDto {
 
 type Tx = Prisma.TransactionClient;
 type Scope = {companyId:string; branchId:string; customerId:string};
-type Item = {slot:string; productId:string; price:string; name:string};
+type Item = {slot:string; fittingFee?:string; productId:string; price:string; name:string};
 const include = {invoice:{select:{invoiceNumber:true}}} as const;
 
 export async function progressOrder(tx:Tx, accounting:AccountingService, scope:Scope, id:string,
@@ -120,6 +120,9 @@ async function deliver(tx:Tx, accounting:AccountingService, order:OpticalOrder, 
   const invoiceNumber='INV-'+order.orderNumber;
   const holds=await tx.opticalHold.findMany({where:{orderId:id},orderBy:{batchId:'asc'}});
   if(holds.length!==3 || items.length!==3) throw new ConflictException('الحجز غير مكتمل');
+  const fittingFee=new Prisma.Decimal(items.find(i=>i.slot==='frame')?.fittingFee??0);
+  if(fittingFee.lt(0) || !items.reduce((sum,item)=>sum.plus(item.price),fittingFee).eq(total))
+    throw new ConflictException('راجع تطابق بنود الطلب وأجرة التركيب');
   const invoiceItems:Prisma.SaleInvoiceItemCreateManyInvoiceInput[]=[];
   let stockCost=new Prisma.Decimal(0);
   for(const hold of holds){
@@ -133,7 +136,9 @@ async function deliver(tx:Tx, accounting:AccountingService, order:OpticalOrder, 
     if(batch.costPrice.lt(0)) throw new ConflictException('تكلفة الدفعة سالبة');
     await tx.batch.update({where:{id:batch.id},data:{quantity:batch.quantityInBase}});
     stockCost=stockCost.plus(batch.costPrice);
-    invoiceItems.push({batchId:batch.id,medicineId:item.productId,quantity:1,unitPrice:item.price,subtotal:item.price,costPrice:batch.costPrice});
+    // Each invoice row requires a physical batch. Charge fitting once with the frame.
+    const price=item.slot==='frame'?fittingFee.plus(item.price).toFixed(2):item.price;
+    invoiceItems.push({batchId:batch.id,medicineId:item.productId,quantity:1,unitPrice:price,subtotal:price,costPrice:batch.costPrice});
     await tx.inventoryTransaction.create({data:{batchId:batch.id,branchId,userId,transactionType:'SALE',quantity:-1,
       runningBalance:batch.quantityInBase,unitCost:batch.costPrice,referenceId:invoiceNumber}});
   }
@@ -148,7 +153,8 @@ async function deliver(tx:Tx, accounting:AccountingService, order:OpticalOrder, 
   const movement=due.gt(0)?await tx.cashMovement.create({data:{shiftId,type:'CASH_IN',amount:due,reason,authorizedBy:userId}}):null;
   const invoice=await tx.salesInvoice.create({data:{companyId,branchId,userId,customerId,shiftId,invoiceNumber,
     totalAmount:total,netAmount:total,paidAmount:total,remainingAmount:0,paymentMethod:'CASH',
-    notes:reason+' • عربون '+deposit.toFixed(2)+' • عند التسليم '+due.toFixed(2),items:{create:invoiceItems}}});
+    notes:reason+' • عربون '+deposit.toFixed(2)+' • عند التسليم '+due.toFixed(2)+
+      (fittingFee.gt(0)?' • يشمل بند الإطار أجرة تركيب '+fittingFee.toFixed(2):''),items:{create:invoiceItems}}});
   const entry=await accounting.createAutoEntry({companyId,branchId,source:'OPTICAL_DELIVERY',referenceId:id,description:reason,createdBy:userId,lines},tx);
   if(fiscal) await tx.journalEntry.update({where:{id:entry.id},data:{fiscalYearId:fiscal.id}});
   await tx.opticalHold.deleteMany({where:{orderId:id}});

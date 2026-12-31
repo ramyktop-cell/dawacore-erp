@@ -140,7 +140,7 @@ function FileView({customer:c,scope,back}: {customer:Customer;scope:string;back:
         {previous && <p className="text-sm">التظليل يبيّن اختلاف القيم. الشرطة تعني أن القياس غير مسجل.</p>}
         {[current,previous].map(r=>r && <p key={r.id} className="border-t pt-2 break-words">{title(r)} · {r.source==='INTERNAL'?'داخلية':'خارجية'}<br/>{r.notes}</p>)}
       </section>}
-      {!editing && current && <OpticalOrders scope={scope} customerId={c.id} active={c.isActive} rx={current} />}
+      {!editing && current && <OpticalOrders key={current.id} scope={scope} customerId={c.id} active={c.isActive} rx={current} />}
     </>}
   </>;
 }

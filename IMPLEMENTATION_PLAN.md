@@ -272,3 +272,6 @@ PASS requires 6 baseline migrations and baseline tables/data/runtime to return e
 - Generated artifact rollback: delete the rejected generated output only after a replacement is successfully built; never overwrite client files.
 - No schema/data migration is added by this task.
 - Final handoff must include separate implementation and reporting commits, exact ZIP SHA-256, runtime fingerprint/statistics, Level A output, complete Level B totals, and status `READY_FOR_CODEX_LEVEL_C_RETEST_SELF_CONTAINED_RUNTIME`.
+
+## PLAN_READY — Optical order enhancements (0ea64f7)
+Current shared search has no availability, lens options or fitting charge. Scope only optical catalog, order, workshop, delivery, optical tests and these three workflow records. Preserve three stock lines, tenant and branch policies, immutable prior orders, ledger totals and retry semantics. No shared POS, purchasing, migrations, dependencies or live data edits. Plan: classify catalog, show free stock, compare explicit prescription labels with manual review, snapshot options and fee, reconcile delivery and exercise build, Chrome, PostgreSQL and regression tests. Accept when validated. Roll back code on the isolated branch before release. Orders with fees require compatible delivery code thereafter.

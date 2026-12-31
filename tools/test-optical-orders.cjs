@@ -23,9 +23,10 @@ async function test(){
     const p=await db.medicine.create({data:{companyId,code,barcode:code,tradeName:code,category:code,scientificName:'',units:{create:{unitType:'UNIT',multiplier:1,price}}},include:{units:true}});
     return p.units[0].id;
   }
+  const lensDetails={type:'Single',index:1.6,coating:'AR',color:'Clear'};
   const frame=await product('Frame',45000);
   const lens=await product('Lens',27500);
-  const dto=await validate({requestId:randomUUID(),lab:'INTERNAL',frame,right:lens,left:lens,prescriptionId:rx.id,deposit:40000,quotedTotal:100000,dueOn:'2026-12-30'});
+  const dto=await validate({requestId:randomUUID(),lab:'INTERNAL',frame,right:lens,left:lens,prescriptionId:rx.id,specialistConfirmed:true,rightLens:lensDetails,leftLens:lensDetails,fittingFee:0,deposit:40000,quotedTotal:100000,dueOn:'2026-12-30'});
   const create = (patch={},user=actor)=>api.create(customerId,user,{...dto,...patch});
   for(const deposit of [-1,0.001])await assert.rejects(validate({...dto,deposit}),e=>e.getStatus()===400);
   for(const patch of [{deposit:100001},{quotedTotal:1},{prescriptionId:randomUUID()},{left:randomUUID()},{frame:lens}])

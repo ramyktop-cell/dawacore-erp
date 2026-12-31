@@ -3,16 +3,16 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 
-type Unit = {id:string;price:string;medicine:{tradeName:string;code:string;category:string}};
+import { Picker, Prescription, LensSummary, type Rx, type Unit, type Lens } from './OpticalSelection';
 export type Order = {
   customerId:string; status:string; technician?:string; inspection?:string; invoice?:{invoiceNumber:string};
   labCost?:string; grossProfit?:string; stockCost?:string; collected?:string; deliveredAt?:string;
   id:string;orderNumber:string;companyName:string;branchName:string;customerName:string;currency:string;
   createdAt:string;dueOn:string;lab:string;prescriptionId:string;total:string;deposit:string;
-  items:{slot:Slot;name:string;code:string;price:string}[];
+  items:{slot:Slot;fittingFee?:string;lens?:Lens;name:string;code:string;price:string}[];
 };
 type List = {orders:Order[];config:{internal:boolean;external:boolean}};
-type Props = {scope:string;customerId:string;active:boolean;rx:{id:string;examinedOn:string}};
+type Props = {scope:string;customerId:string;active:boolean;rx:Rx};
 const labels = {frame:'الإطار',right:'العدسة اليمنى',left:'العدسة اليسرى'};
 type Slot = keyof typeof labels;
 const slots = Object.keys(labels) as Slot[];
@@ -64,22 +64,32 @@ export function OpticalOrders({scope,customerId,rx,active}:Props) {
 }
 
 function Draft({id,rx,path,scope,config,done,cancel}:{id:string;rx:Props['rx'];path:string;scope:string;config:List['config'];done:(o:Order)=>void;cancel:()=>void}) {
-  const [query,search] = useState('');
+  const [fee,setFee]=useState('0');
+  const [approved,confirmReview]=useState(false);
   const [chosen,select] = useState<Partial<Record<Slot,Unit>>>({});
   const [deposit,setDeposit] = useState('0');
   const [error,fail] = useState('');
   const [busy,setBusy] = useState(false);
-  const units = useQuery({queryKey:['optical-catalog',scope,path,query],gcTime:0,
-    queryFn:async()=> (await axios.get<Unit[]>(path+'/catalog',{params:{q:query}})).data});
-  const total = slots.reduce((v,s)=>v+cents(chosen[s]?.price || '0'),0);
+  const parts = slots.reduce((v,s)=>v+cents(chosen[s]?.price || '0'),0);
+  const total = parts+cents(fee);
+  const low=slots.some(slot=>{
+    const unit=chosen[slot];
+    return unit && unit.available<slots.filter(k=>chosen[k]?.medicine.id===unit.medicine.id).length;
+  });
   async function save(e:React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
     const form = new FormData(e.currentTarget);
+    const lens=(slot:string)=>({
+      type:String(form.get(slot+'Type')).trim(),index:Number(form.get(slot+'Index')),
+      coating:String(form.get(slot+'Coating')).trim(),color:String(form.get(slot+'Color')).trim(),
+    });
+    if(!approved || !chosen.frame || !chosen.left || !chosen.right) return;
     if(!window.confirm('تأكيد الطلب وقبض عربون نقدي قدره '+money(cents(deposit))+'؟')) return;
     setBusy(true); fail('');
     try {
       const result = await axios.post<Order>(path,{requestId:id,prescriptionId:rx.id,
+        specialistConfirmed:approved,rightLens:lens('right'),leftLens:lens('left'),fittingFee:Number(fee),
         frame:chosen.frame?.id,right:chosen.right?.id,left:chosen.left?.id,lab:form.get('lab'),
         dueOn:form.get('due'),deposit:Number(deposit),quotedTotal:total/100});
       done(result.data);
@@ -89,31 +99,34 @@ function Draft({id,rx,path,scope,config,done,cancel}:{id:string;rx:Props['rx'];p
     } finally {setBusy(false);}
   }
   return <form onSubmit={save}><fieldset disabled={busy} className="space-y-4">
-    <p className="bg-teal-50 rounded-xl p-3">الوصفة المرتبطة بالطلب {rx.examinedOn.slice(0,10)} · {rx.id.slice(0,8)}</p>
-    <label className="block">بحث في دليل الشركة بالاسم أو الكود أو الباركود
-      <input className={field} value={query} onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/></label>
-    <p className="text-xs">تظهر أول 40 نتيجة بسعر القطعة. اختر من الدليل لكل خانة، ويمكن اختيار الصنف نفسه للعدستين. لا يحجز الطلب المخزون.</p>
-    {units.isError && <p role="alert">تعذر تحميل الأصناف</p>}
-    {slots.map(slot=>{
-      const selected = chosen[slot];
-      const options = [...(selected?[selected]:[]),...(units.data??[]).filter(u=>u.id!==selected?.id)];
-      return <label className="block" key={slot}>{labels[slot]}
-        <select className={field} required value={selected?.id??''}
-          onChange={e=>select({...chosen,[slot]:options.find(u=>u.id===e.target.value)})}>
-          <option value="">اختر الصنف</option>
-          {options.map(u=><option key={u.id} value={u.id}>{u.medicine.tradeName} · {u.medicine.category} · {u.medicine.code} · {money(cents(u.price))}</option>)}
-        </select></label>;
-    })}
-    <div className="grid sm:grid-cols-3 gap-3">
+    <Prescription rx={rx}/>
+    <p className="text-sm">تظهر المطابقات الأولية أولاً ضمن نتائج الصفحة حسب القياسات المكتوبة في اسم العدسة، مثل <bdi dir="ltr">SPH -1.00 CYL -0.50 AXIS 90</bdi>. راجع الوصفة ومواصفات الصنف مع المختص.</p>
+    <datalist id="optical-types"><option>أحادية البؤرة</option><option>ثنائية البؤرة</option><option>متدرجة</option></datalist>
+    <datalist id="optical-coats"><option>بدون</option><option>مضاد للانعكاس</option><option>مقاوم للخدش</option></datalist>
+    <div className="grid xl:grid-cols-3 gap-3" onChange={()=>confirmReview(false)}>
+      {slots.map(slot=><Picker key={slot} scope={scope} path={path} title={labels[slot]} slot={slot}
+        eye={slot==='frame'?undefined:slot==='right'?rx.rightEye:rx.leftEye} selected={chosen[slot]}
+        choose={unit=>{select(prev=>({...prev,[slot]:unit}));confirmReview(false);}}/>)}
+    </div>
+    <p className="text-sm">المتاح وقت البحث. يُحجز المخزون من شاشة المعمل بعد حفظ الطلب.</p>
+    {low&&<p role="alert" className="rounded-lg p-3 bg-amber-50 text-amber-900">الكمية المتاحة لا تكفي للطلب. يلزم توفير الناقص قبل الحجز.</p>}
+    <label className="flex gap-2 font-bold"><input name="confirmed" type="checkbox" required checked={approved}
+      onChange={e=>confirmReview(e.target.checked)}/>أؤكد أن المختص راجع العدستين ومواصفاتهما واعتمد مطابقتهما للوصفة</label>
+    <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <label>أجرة التركيب على العميل<input name="fee" type="number" min="0" max="9999999999.99" step="0.01" required className={field} value={fee} onChange={e=>setFee(e.target.value)}/></label>
       <label>المعمل<select name="lab" className={field} required>
         {config.internal && <option value="INTERNAL">داخلي</option>}{config.external && <option value="EXTERNAL">خارجي</option>}
       </select></label>
       <label>موعد التسليم<input className={field} name="due" type="date" min={rx.examinedOn.slice(0,10)} required/></label>
-      <label>العربون النقدي<input className={field} type="number" min="0" max={total/100} step="0.01" required value={deposit} onChange={e=>setDeposit(e.target.value)}/></label>
+      <label>العربون النقدي<input name="deposit" className={field} type="number" min="0" max={total/100} step="0.01" required value={deposit} onChange={e=>setDeposit(e.target.value)}/></label>
     </div>
-    <p className="font-bold">الإجمالي {money(total)} · المتبقي {money(total-cents(deposit))}</p>
+    <div className="rounded-xl p-4 space-y-2 bg-teal-950 text-white">
+      <p>الأصناف {money(parts)} · أجرة التركيب {money(cents(fee))}</p>
+      <p className="text-lg font-bold">الإجمالي {money(total)} · المتبقي {money(total-cents(deposit))}</p>
+      <p className="text-sm">تُسجّل تكلفة المعمل بشكل مستقل عند الاستلام للفحص.</p>
+    </div>
     {error && <p className="text-red-700" role="alert">{error}</p>}
-    <button className={button}>حفظ الطلب وإصدار الإيصال</button>
+    <button type="submit" className={button}>حفظ الطلب وإصدار الإيصال</button>
     <button type="button" className="mx-4" onClick={cancel}>إلغاء</button>
   </fieldset></form>;
 }
@@ -124,7 +137,8 @@ function Receipt({order:o}:{order:Order}) {
     <p className="font-bold">لا يوجد ضمان على المنتج بعد خروجه من المركز.</p>
     <p>إيصال طلب نظارة <bdi>{o.orderNumber}</bdi> · {new Date(o.createdAt).toLocaleDateString('ar')}</p>
     <p>العميل {o.customerName} · مرجع الوصفة <bdi>{o.prescriptionId.slice(0,8)}</bdi></p>
-    {o.items.map(i=><p key={i.slot}>{labels[i.slot]} · {i.name} ({i.code}) · {money(cents(i.price))}</p>)}
+    {o.items.map(i=><p key={i.slot}>{labels[i.slot]} · {i.name} ({i.code}) · {money(cents(i.price))}<LensSummary lens={i.lens}/></p>)}
+    {o.items[0]?.fittingFee && <p>أجرة التركيب {money(cents(o.items[0].fittingFee))}</p>}
     <p>الإجمالي {money(cents(o.total))} {o.currency}</p>
     <p>العربون النقدي {money(cents(o.deposit))} {o.currency}</p>
     {o.deliveredAt && <p>تم التسليم · {o.invoice?.invoiceNumber} · المحصل عند التسليم {money(cents(o.collected||'0'))} {o.currency}</p>}

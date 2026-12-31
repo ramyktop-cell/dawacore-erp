@@ -53,3 +53,6 @@ Both `tools/build-madarcore-client-upgrade.ps1` and `tools/test-madarcore-client
 Do not run PostgreSQL Level C and do not send the ZIP to a client. The ZIP with SHA-256 `b646f4731b2767bd076c8a76e69a3db9b684dc18cdc64f11ca20d81896799f72` is `REJECTED_NOT_DEPLOYABLE`.
 
 Antigravity may perform only the corrections in the active `REPAIR_REQUEST.md`. Codex will first re-run the strengthened focused FT-12 and inspect its preserved report; Level A/B and Level C remain blocked until that gate is genuine.
+
+## Optical order enhancements — local PASS, NOT_DEPLOYED
+Reviewed against 0ea64f7. Full Jest run on isolated PostgreSQL passed 610/610 across 50 suites, with independent optical order, delivery, accounting, tenant, retry and browser checks as recorded in IMPLEMENTATION_REPORT.md. Test server stopped. Route evidence in sidebar-release/workflow-history/optical-phase5/optical-selection-routes.json. No migration or production access. Limits include per-page label suggestions, manual specialist attestation and fitting revenue attributed to the frame on the stock-backed sales invoice. Roll out server and UI together. Keep compatible delivery handling for stored fee orders on any later downgrade.
