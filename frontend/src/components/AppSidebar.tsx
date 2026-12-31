@@ -87,6 +87,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ mobileOpen = false, onMo
           roles: ['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'INVENTORY', 'STORE_KEEPER', 'ACCOUNTANT'],
           subItems: [
             { title: 'استلام مشتريات', path: '/purchasing/receive' },
+            { title: 'طلبات الشراء', path: '/purchasing/requests', roles: ['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'INVENTORY', 'ACCOUNTANT'] },
             { title: 'أوامر الشراء', path: '/purchasing/orders' },
             { title: 'الموردين', path: '/suppliers' },
           ],

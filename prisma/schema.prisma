@@ -173,6 +173,7 @@ model InventoryTransaction {
 }
 
 model Company {
+  purchaseRequests PurchaseRequest[]
   id        String   @id @default(uuid())
   name      String
   taxNumber String?
@@ -210,6 +211,7 @@ model Company {
 }
 
 model Branch {
+  purchaseRequests PurchaseRequest[]
   id        String   @id @default(uuid())
   companyId String
   name      String
@@ -1306,4 +1308,30 @@ model OpeningBalanceItem {
 
   @@index([openingBalanceId])
   @@index([accountId])
+}
+
+model PurchaseRequest {
+  id            String    @id @default(uuid())
+  companyId     String
+  branchId      String
+  branchName    String
+  requestKey    String
+  number        String
+  createdBy     String
+  requesterName String
+  createdAt     DateTime  @default(now())
+  reason        String
+  items         Json
+  status        String    @default("PENDING")
+  reviewedBy    String?
+  reviewerName  String?
+  reviewedAt    DateTime?
+  decisionNote  String?
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch    @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, requestKey])
+  @@unique([companyId, number])
+  @@index([companyId, branchId, status, createdAt])
+  @@index([companyId, createdBy, createdAt])
 }

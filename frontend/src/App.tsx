@@ -14,6 +14,7 @@ import { CompaniesPage } from './pages/CompaniesPage';
 import { BranchesPage } from './pages/BranchesPage';
 import { ShiftsPage } from './pages/ShiftsPage';
 import { SalesInvoicesPage } from './pages/SalesInvoicesPage';
+import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
 import { PurchasingOrdersPage } from './pages/PurchasingOrdersPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { JournalEntriesPage } from './pages/JournalEntriesPage';
@@ -308,6 +309,11 @@ const AppRoutes: React.FC = () => {
         />
 
         {/* المشتريات والموردين */}
+        <Route path="/purchasing/requests" element={
+          <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'COMPANY_ADMIN', 'BRANCH_MANAGER', 'INVENTORY', 'ACCOUNTANT']}>
+            <PurchaseRequestsPage />
+          </ProtectedRoute>
+        } />
         <Route
           path="/purchasing/orders"
           element={

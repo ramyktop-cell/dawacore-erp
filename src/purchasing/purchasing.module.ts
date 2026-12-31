@@ -1,3 +1,4 @@
+import { PurchaseRequestsController } from './purchase-requests.controller';
 import { Module } from '@nestjs/common';
 import { PurchasingService } from './purchasing.service';
 import { PurchasingController } from './purchasing.controller';
@@ -6,7 +7,7 @@ import { SupplierDocumentsModule } from '../shared/supplier-documents/supplier-d
 
 @Module({
   imports: [SupplierDocumentsModule],
-  controllers: [PurchasingController],
+  controllers: [PurchasingController, PurchaseRequestsController],
   providers: [PurchasingService, PurchaseDocumentsService],
   exports: [PurchasingService, PurchaseDocumentsService],
 })

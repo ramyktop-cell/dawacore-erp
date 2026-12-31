@@ -24,6 +24,8 @@ export const POLICY: Record<string, readonly Role[]> = {
  'batches:read': staff, 'batches:write': stock,
  'inventory:write': stock,
  'transfers:read': stock, 'transfers:write': stock,
+ 'purchase-requests:create': [...stock, Role.ACCOUNTANT],
+ 'purchase-requests:review': managers,
  'purchasing:read': [...stock, Role.ACCOUNTANT], 'purchasing:write': [...stock, Role.ACCOUNTANT],
  'suppliers:read': [...stock, Role.ACCOUNTANT], 'suppliers:write': [...stock, Role.ACCOUNTANT],
  'supplier-payments:read': finance, 'supplier-payments:write': finance,
