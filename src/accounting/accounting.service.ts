@@ -20,7 +20,9 @@ export class AccountingService {
     source: string;
     referenceId?: string;
     createdBy?: string;
-    lines: { accountCode: string; debit: number; credit: number; notes?: string }[];
+    fiscalYearId?: string;
+    date?: Date;
+    lines: { accountCode: string; debit: number; credit: number; notes?: string; supplierId?: string }[];
   }, transaction?: Prisma.TransactionClient) {
     if (!data.companyId) throw new BadRequestException('الشركة مطلوبة لإنشاء القيد');
     if (!data.lines || data.lines.length < 2) {
@@ -69,6 +71,8 @@ export class AccountingService {
           entryNumber,
           description: data.description,
           source: data.source,
+          fiscalYearId: data.fiscalYearId,
+          date: data.date,
           referenceId: data.referenceId,
           createdBy: data.createdBy || 'system',
         },
@@ -99,6 +103,7 @@ export class AccountingService {
           data: {
             journalEntryId: entry.id,
             accountId: account.id,
+            supplierId: line.supplierId,
             debit: new Prisma.Decimal(line.debit || 0),
             credit: new Prisma.Decimal(line.credit || 0),
             notes: line.notes,

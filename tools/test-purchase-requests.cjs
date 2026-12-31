@@ -107,6 +107,83 @@ async function run(){
   assert.equal(await db.inventoryTransaction.count({where:{branchId:home}}),2);
   assert.equal(await db.accountingOutbox.count({where:{eventType:'PURCHASE_RECEIVED',payload:{path:['purchaseOrderId'],equals:po.id}}}),1);
   assert.equal(await db.auditLog.count({where:{entityId:request.id,action:'PURCHASE_REQUEST_CONVERTED'}}),1);
+  const {AccountingService}=require('../dist/accounting/accounting.service');
+  const {AccountingEventListener}=require('../dist/accounting/accounting.listener');
+  const {OutboxProcessorService}=require('../dist/accounting/outbox.processor.service');
+  const {SupplierPaymentsService}=require('../dist/suppliers/supplier-payments.service');
+  const {SupplierStatementsService}=require('../dist/suppliers/supplier-statements.service');
+  const ledger=new AccountingService(db);
+  const listener=new AccountingEventListener(ledger,db);
+  const worker=new OutboxProcessorService(db,ledger,listener);
+  const payments=new SupplierPaymentsService(db,null);
+  const statements=new SupplierStatementsService(db,null);
+  const companyId=a, branchId=home, supplierId=supplier.id;
+  const acct=async(code,type)=>db.account.create({data:{companyId,branchId,code,name:code,type}}).then(r=>r.id);
+  const cash=await acct('1101-B','ASSET'), inv=await acct('1104-B','ASSET'), ap=await acct('2101-B','LIABILITY');
+  const equity=await acct('3001','EQUITY');
+  for(const [code,type] of [['1101','ASSET'],['1104','ASSET'],['2101','LIABILITY']])await acct(code,type);
+  await db.branchAccountMapping.create({data:{branchId,cashAccountId:cash,inventoryAccountId:inv,apAccountId:ap,
+    bankAccountId:await acct('1102','ASSET'),salesAccountId:await acct('4101','REVENUE'),cogsAccountId:await acct('5101','EXPENSE'),
+    arAccountId:await acct('1103','ASSET'),shortageAccountId:await acct('5201','EXPENSE'),surplusAccountId:await acct('4201','REVENUE')}});
+  const year=new Date().getUTCFullYear();
+  const fiscal=await db.fiscalYear.create({data:{companyId,year,startDate:new Date(Date.UTC(year,0,1)-86400000),endDate:new Date(Date.UTC(year+1,0,2)),status:'OPEN'}});
+  const shift=await db.shift.create({data:{companyId,branchId,userId:mgr.id,shiftNumber:1,openingBalance:1000,expectedCash:1000}});
+  const opening=await ledger.createAutoEntry({companyId,branchId,createdBy:mgr.id,description:'Lab cash',source:'OPENING',
+    lines:[{accountCode:'1101-B',debit:1000,credit:0},{accountCode:'3001',credit:1000,debit:0}]});
+  await db.openingBalance.create({data:{companyId,branchId,status:'POSTED',effectiveDate:new Date(Date.now()-60000),
+    documentNumber:'OB-'+randomUUID(),journalEntryId:opening.id,totalDebit:1000,totalCredit:1000,
+    items:{create:[{accountId:cash,debit:1000},{accountId:equity,credit:1000},{accountId:ap,referenceType:'SUPPLIER',referenceId:supplierId,debit:0,credit:0}]}}});
+  const event=await db.accountingOutbox.findFirstOrThrow({where:{eventType:'PURCHASE_RECEIVED',payload:{path:['purchaseOrderId'],equals:po.id}}});
+  await worker.processOutbox();
+  assert.equal((await db.accountingOutbox.findUnique({where:{id:event.id}})).status,'PROCESSED');
+  await listener.handlePurchaseReceived(event.payload);
+  const check=async paid=>{
+    const due=640-paid;
+    const entries=await db.journalEntry.findMany({where:{companyId},include:{lines:true}});
+    const purchases=entries.filter(e=>e.source==='PURCHASE');
+    assert.equal(purchases.length,1);
+    assert.equal(purchases[0].referenceId,po.id);
+    assert.deepEqual(purchases[0].lines.map(l=>[l.accountId,Number(l.debit),Number(l.credit),l.supplierId]).sort(),
+      [[inv,640,0,null],[ap,0,640,supplierId]].sort());
+    const balances=new Map();
+    for(const entry of entries){
+      if(entry.source!=='OPENING')assert.equal(entry.fiscalYearId,fiscal.id);
+      let sum=0;
+      for(const line of entry.lines){
+        const delta=Number(line.debit)-Number(line.credit);
+        if(line.accountId===ap)assert.equal(line.supplierId,supplierId);
+        balances.set(line.accountId,(balances.get(line.accountId)||0)+delta);
+        sum+=delta;
+      }
+      assert.equal(sum,0);
+    }
+    for(const account of await db.account.findMany({where:{companyId}})){
+      assert.equal(Number(account.balance),balances.get(account.id)??0);
+      assert.equal(Number(account.balance),({[cash]:1000-paid,[ap]:paid-640,[inv]:640,[equity]:-1000})[account.id]??0);
+    }
+    assert.equal(batches.reduce((v,b)=>v+b.quantityInBase*Number(b.costPrice),0),640);
+    assert.equal(await debt(),due);
+    assert.equal(Number((await db.shift.findUnique({where:{id:shift.id}})).expectedCash),1000-paid);
+    const remaining=await payments.getOutstandingInvoices(supplierId,{branchId},mgr);
+    assert.equal(remaining.invoices.reduce((v,l)=>v+l.remaining,0),due);
+    const {summary}=await statements.getSupplierStatement(supplierId,{branchId},mgr);
+    assert.equal(summary.endingBalance,due);
+    assert.equal(summary.variance,0);
+    console.log('MATCH purchase 640, paid',paid,'AP',due,'cash',1000-paid,'statement variance',summary.variance);
+  };
+  await check(0);
+  const pay=async amount=>{
+    const dto={branchId,method:'CASH',amount,idempotencyKey:randomUUID(),allocations:[{purchaseOrderId:po.id,amount}]};
+    await payments.createPayment(supplierId,dto,mgr);
+    await payments.createPayment(supplierId,dto,mgr);
+  };
+  await pay(40);
+  await check(40);
+  await denied(()=>pay(601),409);
+  await pay(600);
+  await check(640);
+  assert.equal(await db.cashMovement.count({where:{shiftId:shift.id,type:'CASH_OUT'}}),2);
+  assert.equal(await db.journalEntry.count({where:{companyId,source:'SUPPLIER_PAYMENT'}}),2);
   console.log('PASS supplier, approval and rollback, one conversion, one receipt, 40 units + 250g, debt 0 -> 640, one outbox');
   console.log('PASS requests: validation, isolated catalog and lists, roles, approval races, retries, rejection, audit and no posting');
 }

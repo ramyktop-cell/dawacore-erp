@@ -104,15 +104,46 @@ export class AccountingEventListener {
       }
 
       const orderRef = payload.orderNumber || payload.purchaseOrderId.slice(-6);
-      await this.accountingService.createAutoEntry({
-        companyId: payload.companyId,
-        branchId: payload.branchId,
-        description: `قيد استلام فاتورة شراء #${orderRef}${additionalExp > 0 ? ` (مع مصاريف إضافية: ${additionalExp} ج.س)` : ''}`,
-        source: 'PURCHASE',
-        referenceId: payload.purchaseOrderId,
-        createdBy: payload.createdBy,
-        lines,
-      });
+      await this.prisma.$transaction(async tx=>{
+        const {companyId,branchId,purchaseOrderId,supplierId}=payload;
+        // Serialize the event listener and outbox retry for the same receipt.
+        await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id=${purchaseOrderId}
+          AND "companyId"=${companyId} AND "branchId"=${branchId} FOR UPDATE`;
+        const existing=await tx.journalEntry.findFirst({where:{companyId,source:'PURCHASE',referenceId:purchaseOrderId}});
+        if(existing) return;
+        const receipt=await tx.purchaseOrder.findFirst({where:{
+          id:purchaseOrderId,companyId,branchId,supplierId,status:'RECEIVED',supplier:{companyId,branchId},
+        }});
+        if(!receipt || !receipt.totalAmount.eq(payload.totalCost) || !receipt.paidAmount.eq(payload.paidAmount) ||
+           !receipt.totalAmount.minus(receipt.paidAmount).eq(payload.remainingDebt) ||
+           !receipt.additionalExpenses.eq(additionalExp))
+          throw new Error('بيانات قيد الشراء لا تطابق أمر الشراء المستلم');
+        const date=receipt.receivedAt??new Date();
+        const fiscal=await tx.fiscalYear.findFirst({where:{companyId,startDate:{lte:date},endDate:{gte:date}}});
+        if(fiscal ? fiscal.status!=='OPEN' : await tx.fiscalYear.count({where:{companyId}}))
+          throw new Error('لا توجد سنة مالية مفتوحة بتاريخ الاستلام');
+        const mapping=await tx.branchAccountMapping.findUnique({where:{branchId}});
+        const ids:Record<string,string|undefined>={
+          '1104':mapping?.inventoryAccountId,'1101':mapping?.cashAccountId,'2101':mapping?.apAccountId,
+        };
+        const codes=new Map<string,string>();
+        for(const key of new Set(lines.map(l=>l.accountCode))){
+          const account=await tx.account.findFirst({where:{
+            companyId,isLeaf:true,isActive:true,OR:[{branchId},{branchId:null}],
+            ...(ids[key]?{id:ids[key]}:{code:key}),
+            type:key==='2101'?'LIABILITY':key==='5204'?'EXPENSE':'ASSET',
+          }});
+          if(!account || [...codes.values()].includes(account.code)) throw new Error('راجع ربط حسابات المشتريات للفرع '+key);
+          codes.set(key,account.code);
+        }
+        await this.accountingService.createAutoEntry({
+          companyId,branchId,date,fiscalYearId:fiscal?.id,description:'قيد استلام فاتورة شراء #'+orderRef+
+            (additionalExp>0?' (مصاريف إضافية '+additionalExp+')':''),
+          source:'PURCHASE',referenceId:purchaseOrderId,createdBy:payload.createdBy,
+          lines:lines.map(line=>({...line,accountCode:codes.get(line.accountCode)!,
+            supplierId:line.accountCode==='2101'?supplierId:undefined})),
+        },tx);
+      },{timeout:15000});
 
       console.log(`✅ [Accounting] تم إنشاء قيد المشتريات لأمر الشراء: ${payload.purchaseOrderId} بنجاح`);
     } catch (err: any) {
