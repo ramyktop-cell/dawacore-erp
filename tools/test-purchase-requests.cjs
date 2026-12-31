@@ -2,11 +2,13 @@ const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {PrismaClient}=require('@prisma/client');
 const {ValidationPipe}=require('@nestjs/common');
-const {PurchaseRequestsController,PurchaseRequestDto,DecisionDto}=require('../dist/purchasing/purchase-requests.controller');
+const {PurchasingService}=require('../dist/purchasing/purchasing.service');
+const {PurchaseRequestsController,PurchaseRequestDto,DecisionDto,ConvertRequestDto}=require('../dist/purchasing/purchase-requests.controller');
 const url=process.env.DATABASE_URL;
 assert.match(url,/^postgresql:\/\/optical_lab@127\.0\.0\.1:59643\/ci_test_\d+$/);
 const db=new PrismaClient({datasourceUrl:url});
-const api=new PurchaseRequestsController(db);
+const purchase=new PurchasingService(db,{emit(){}});
+const api=new PurchaseRequestsController(db,purchase);
 const pipe=new ValidationPipe({transform:true,whitelist:true,forbidNonWhitelisted:true});
 const validate=(value,metatype=PurchaseRequestDto)=>pipe.transform(value,{type:'body',metatype});
 const denied=(fn,code)=>assert.rejects(async()=>fn(),e=>e.getStatus?.()===code);
@@ -22,7 +24,7 @@ async function run(){
   const outsider=await user('COMPANY_ADMIN',b,other);
   const item=async(companyId,code,isWeighed=false)=>{
     const r=await db.medicine.create({data:{companyId,code,barcode:code,tradeName:code,scientificName:'',category:'Lab',isWeighed,
-      units:{create:{unitType:'UNIT',price:10,multiplier:1}}},include:{units:true}});
+      units:{create:{unitType:isWeighed?'UNIT':'BOX',price:1000,multiplier:isWeighed?1:20,label:isWeighed?'kg':'Carton'}}},include:{units:true}});
     return r.units[0].id;
   };
   const own=await item(a,'FRAME'),foreign=await item(b,'FRAME'),weight=await item(a,'WEIGHT',true);
@@ -59,6 +61,53 @@ async function run(){
   for(const model of ['purchaseOrder','journalEntry','supplierPayment'])assert.equal(await db[model].count({where:{companyId:a}}),0);
   assert.equal(await db.inventoryTransaction.count({where:{branchId:home}}),0);
   assert.equal(await db.batch.count({where:{branchId:home}}),0);
+  const supply=(companyId,branchId)=>db.supplier.create({data:{name:'Supplier',phone:'0000',companyId,branchId}});
+  const supplier=await supply(a,home),bad=await supply(b,other),wrong=await supply(a,away);
+  const catalog=await api.suppliers(mgr,request.id);
+  assert.deepEqual(catalog.map(s=>s.id),[supplier.id]);
+  const offer={supplierId:supplier.id,supplierConfirmed:true,confirmation:'Quote 10',items:[
+    {unitId:own,costPrice:300,batchNumber:'PK-A',expiryDate:'2099-03-01'},
+    {unitId:weight,costPrice:160,batchNumber:'WT-B',expiryDate:'2099-03-01'}]};
+  const convert=async(actor,patch={},id=request.id)=>api.convert(actor,id,await validate({...offer,...patch},ConvertRequestDto));
+  await denied(()=>convert(stock),403);
+  await denied(()=>convert(west),404);
+  await denied(()=>convert(outsider),404);
+  await denied(()=>convert(mgr,{supplierConfirmed:false}),400);
+  await denied(()=>convert(mgr,{confirmation:' '}),400);
+  await denied(()=>convert(mgr,{supplierId:bad.id}),400);
+  await denied(()=>convert(mgr,{supplierId:wrong.id}),400);
+  await denied(()=>convert(mgr,{items:[offer.items[0]]}),400);
+  await denied(()=>convert(mgr,{items:[{...offer.items[0],quantity:500},offer.items[1]]}),400);
+  await denied(()=>convert(mgr,{},ownRequest.id),409);
+  const pending=await submit(stock,{requestKey:randomUUID()});
+  await denied(()=>convert(mgr,{},pending.id),409);
+  await denied(()=>convert(mgr,{items:[{...offer.items[0],expiryDate:'2000-01-01'},offer.items[1]]}),400);
+  assert.equal((await db.purchaseRequest.findUnique({where:{id:request.id}})).status,'APPROVED');
+  const orders=await Promise.allSettled([convert(mgr),convert(admin)]);
+  assert.equal(orders.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(orders.find(r=>r.status==='rejected').reason.getStatus(),409);
+  const po=orders.find(r=>r.status==='fulfilled').value;
+  assert.equal(Number(po.total),640);
+  const debt=async()=>Number((await db.supplier.findUnique({where:{id:supplier.id}})).currentDebt);
+  const linked=async()=>(await api.list(stock,'CONVERTED')).requests[0].purchaseOrder;
+  assert.equal((await linked()).status,'PENDING');
+  assert.equal((await linked()).id,po.id);
+  assert.equal(await db.purchaseOrder.count({where:{companyId:a}}),1);
+  assert.equal(await debt(),0);
+  assert.equal(await db.batch.count({where:{branchId:home}}),0);
+  await denied(()=>purchase.receiveOrder(po.id,outsider.id,outsider),400);
+  const receive=()=>purchase.receiveOrder(po.id,stock.id,stock);
+  const receipts=await Promise.allSettled([receive(),receive()]);
+  assert.equal(receipts.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal((await linked()).status,'RECEIVED');
+  assert.equal(await debt(),640);
+  const batches=await db.batch.findMany({where:{branchId:home},orderBy:{batchNumber:'asc'}});
+  assert.deepEqual(batches.map(b=>b.quantityInBase),[40,250]);
+  assert.deepEqual(batches.map(b=>Number(b.costPrice)),[15,0.16]);
+  assert.equal(await db.inventoryTransaction.count({where:{branchId:home}}),2);
+  assert.equal(await db.accountingOutbox.count({where:{eventType:'PURCHASE_RECEIVED',payload:{path:['purchaseOrderId'],equals:po.id}}}),1);
+  assert.equal(await db.auditLog.count({where:{entityId:request.id,action:'PURCHASE_REQUEST_CONVERTED'}}),1);
+  console.log('PASS supplier, approval and rollback, one conversion, one receipt, 40 units + 250g, debt 0 -> 640, one outbox');
   console.log('PASS requests: validation, isolated catalog and lists, roles, approval races, retries, rejection, audit and no posting');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>db.$disconnect());

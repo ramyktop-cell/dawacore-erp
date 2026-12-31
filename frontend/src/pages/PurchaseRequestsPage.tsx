@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { ClipboardList, Plus, Trash2 } from 'lucide-react';
+import { purchasingApi, type PurchaseStatus } from '../api/purchasing';
 import { PageHeader } from '../components/common/PageHeader';
 import { useAuthStore } from '../stores/auth.store';
 
 const api='/api/purchasing/requests';
-const states={PENDING:'بانتظار المراجعة',APPROVED:'معتمد',REJECTED:'مرفوض'};
+const states={PENDING:'بانتظار المراجعة',APPROVED:'معتمد',REJECTED:'مرفوض',CONVERTED:'تم التحويل'};
 const field='block mt-1 rounded-lg px-3 py-2 border border-slate-300 bg-white w-full';
 const primary='rounded-lg bg-[#582949] text-white font-bold px-4 py-2 disabled:opacity-50';
 const secondary='rounded-lg border bg-white px-4 py-2 disabled:opacity-50';
@@ -14,7 +15,9 @@ const panel='rounded-xl border bg-white p-4 sm:p-5 space-y-4';
 type Branch={id:string;name:string};
 type Unit={id:string;label:string;multiplier:number;medicine:{tradeName:string;code:string;isWeighed:boolean}};
 type Line={unitId:string;name:string;code:string;quantity:number;label:string};
-type Row={id:string;number:string;branchName:string;requesterName:string;createdBy:string;createdAt:string;
+type LinkedOrder={id:string;orderNumber:string;status:PurchaseStatus;totalAmount:string;supplier:{name:string};
+  items:{quantity:string;costPrice:string;subtotal:string;batchNumber:string;expiryDate:string;medicine:{tradeName:string}}[]};
+type Row={id:string;branchId:string;purchaseOrder?:LinkedOrder;supplierConfirmation?:string;number:string;branchName:string;requesterName:string;createdBy:string;createdAt:string;
   status:keyof typeof states;items:Line[];reason:string;decisionNote?:string;reviewerName?:string;reviewedAt?:string};
 type Result={requests:Row[];count:number;branches:Branch[];canReview:boolean};
 
@@ -67,7 +70,7 @@ function Requests({scope,userId}:{scope:string;userId:string}){
         </select>
       </div>
       {!data.requests.length&&<p className={panel}>لا توجد طلبات هنا.</p>}
-      {data.requests.map(row=><RequestCard key={row.id} row={row} review={data.canReview&&row.createdBy!==userId} refresh={refresh}/>)}
+      {data.requests.map(row=><RequestCard key={row.id} row={row} scope={scope} manager={data.canReview} review={data.canReview&&row.createdBy!==userId} refresh={refresh}/>)}
       {(page>1||data.count>15)&&<div className="flex items-center justify-center gap-4">
         <button disabled={page===1} className={secondary} onClick={()=>go(page-1)}>السابق</button>
         {page}<button disabled={page*15>=data.count} className={secondary} onClick={()=>go(page+1)}>التالي</button>
@@ -136,7 +139,9 @@ function Draft({scope,branches,cancel,done}:{scope:string;branches:Branch[];canc
   </form>;
 }
 
-function RequestCard({row,review,refresh}:{row:Row;review:boolean;refresh:(text:string)=>void}){
+function RequestCard({row,scope,manager,review,refresh}:{row:Row;scope:string;manager:boolean;review:boolean;refresh:(text:string)=>void}){
+  const [converting,convert]=useState(false);
+  const client=useQueryClient();
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,fail]=useState('');
@@ -162,6 +167,14 @@ function RequestCard({row,review,refresh}:{row:Row;review:boolean;refresh:(text:
       <span>{line.name} · <bdi>{line.code}</bdi></span><strong>{line.quantity} {line.label}</strong>
     </div>)}
     {row.reviewedAt&&<p className="break-words">المراجع {row.reviewerName} · {new Date(row.reviewedAt).toLocaleString('ar')} · {row.decisionNote}</p>}
+    {row.status==='APPROVED'&&manager&&!converting&&<button className={primary} onClick={()=>convert(true)}>تحويل إلى أمر شراء</button>}
+    {row.status==='APPROVED'&&converting&&manager&&<Conversion row={row} scope={scope} close={()=>convert(false)}
+      complete={number=>{
+        convert(false);
+        void client.invalidateQueries({queryKey:['purchase-orders']});
+        refresh('تم إنشاء '+number+' بانتظار وصول البضاعة. افتح الطلب من قائمة «تم التحويل» للاستلام.');
+      }}/>}
+    {row.purchaseOrder&&<LinkedPurchase row={row} order={row.purchaseOrder} refresh={refresh}/>}
     {review&&row.status==='PENDING'&&<fieldset disabled={busy} className="space-y-3">
       <label>ملاحظة المراجعة (إلزامية للرفض)<textarea className={field} maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label>
       {error&&<p role="alert" className="text-rose-700">{error}</p>}
@@ -169,4 +182,100 @@ function RequestCard({row,review,refresh}:{row:Row;review:boolean;refresh:(text:
         <button className={secondary+' text-rose-700'} onClick={()=>decide('REJECTED')}>رفض الطلب</button></div>
     </fieldset>}
   </details>;
+}
+
+function Conversion({row,scope,complete,close}:{row:Row;scope:string;complete:(n:string)=>void;close:()=>void}){
+  const [prices,setPrices]=useState<Record<string,string>>({});
+  const [error,fail]=useState('');
+  const [busy,setBusy]=useState(false);
+  const suppliers=useQuery<{id:string;name:string;companyName?:string}[]>({
+    queryKey:['request-suppliers',scope,row.id],gcTime:0,retry:false,
+    queryFn:async()=> (await axios.get(api+'/'+row.id+'/suppliers')).data
+  });
+  // Millis of quantity times ten-thousandths of cost, rounded half up to cents per line.
+  const subtotal=(line:Line)=>{
+    const price=Number(prices[line.unitId]||0);
+    if(!Number.isFinite(price)||price<=0||price>99999999.9999)return 0;
+    const exact=BigInt(Math.round(line.quantity*1000))*BigInt(Math.round(price*10000));
+    return Number((exact+50000n)/100000n);
+  };
+  const total=row.items.reduce((sum,i)=>sum+subtotal(i),0)/100;
+  async function submit(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(busy)return;
+    const form=new FormData(e.currentTarget);
+    if(total>9999999999.99||row.items.some(line=>subtotal(line)<1)){
+      fail('راجع إجمالي تكلفة الأصناف قبل التحويل');return;
+    }
+    if(!window.confirm('تأكيد إنشاء أمر شراء آجل بمبلغ '+total.toFixed(2)+' دون استلام البضاعة الآن؟'))return;
+    setBusy(true);fail('');
+    try{
+      const result=await axios.post(api+'/'+row.id+'/convert',{
+        supplierId:form.get('supplier'),supplierConfirmed:form.has('confirmed'),confirmation:form.get('confirmation'),
+        items:row.items.map(i=>({unitId:i.unitId,costPrice:Number(prices[i.unitId]),
+          batchNumber:form.get('batch-'+i.unitId),expiryDate:form.get('expiry-'+i.unitId)}))
+      });
+      complete(result.data.orderNumber);
+    }catch(err){fail(message(err));}finally{setBusy(false);}
+  }
+  return <form onSubmit={submit} className="bg-slate-50 rounded-xl p-4">
+    <fieldset disabled={busy} className="space-y-4">
+      <h3 className="font-bold">تأكيد المورد وتحويل الطلب المعتمد</h3>
+      <p className="text-sm">أدخل بيانات المورد الفعلية لكل بند. لا يمكن تغيير الكميات المعتمدة. يُسجّل السداد لاحقًا من سندات الموردين.</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label>المورد في {row.branchName}
+          <select required name="supplier" className={field} defaultValue="">
+            <option value="">اختر المورد</option>
+            {suppliers.data?.map(s=><option key={s.id} value={s.id}>{s.name} {s.companyName}</option>)}
+          </select>
+        </label>
+        <label>مرجع موافقة المورد<input name="confirmation" required maxLength={160} className={field} placeholder="رقم عرض السعر أو مرجع التأكيد"/></label>
+      </div>
+      {suppliers.isError&&<p role="alert">تعذر تحميل الموردين. <button type="button" onClick={()=>suppliers.refetch()}>تحديث</button></p>}
+      {suppliers.data?.length===0&&<p role="alert">لا يوجد مورد نشط في هذا الفرع.</p>}
+      {row.items.map(line=><div key={line.unitId} className="border-t pt-3 space-y-2">
+        <p className="font-bold">{line.name} · {line.quantity} {line.label} · الإجمالي {(subtotal(line)/100).toFixed(2)}</p>
+        <div className="grid md:grid-cols-3 gap-3">
+          <label>تكلفة {line.label}<input type="number" min="0.0001" max="99999999.9999" step="0.0001" required className={field}
+            value={prices[line.unitId]??''} onChange={e=>setPrices({...prices,[line.unitId]:e.target.value})}/></label>
+          <label>رقم الدفعة<input required name={'batch-'+line.unitId} maxLength={100} className={field}/></label>
+          <label>تاريخ الصلاحية<input type="date" required className={field} name={'expiry-'+line.unitId}/></label>
+        </div>
+      </div>)}
+      <label className="block"><input name="confirmed" type="checkbox" required/> أؤكد موافقة المورد على الأصناف والكميات والأسعار أعلاه</label>
+      <p className="font-bold text-lg">إجمالي أمر الشراء {total.toFixed(2)}</p>
+      {error&&<p role="alert" className="text-rose-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={primary} disabled={!suppliers.data?.length}>إنشاء أمر شراء معلّق</button>
+        <button type="button" className={secondary} onClick={close}>رجوع</button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+function LinkedPurchase({row,order,refresh}:{row:Row;order:LinkedOrder;refresh:(text:string)=>void}){
+  const client=useQueryClient();
+  const [busy,setBusy]=useState(false);
+  const [error,fail]=useState('');
+  const labels={PENDING:'بانتظار الاستلام',RECEIVED:'تم الاستلام والتوريد',CANCELLED:'أمر ملغى'};
+  async function receive(){
+    if(busy||!window.confirm('هل وصلت كل البضاعة وطابقت الدفعات؟ سيتم توريدها وإضافة '+order.totalAmount+' إلى حساب المورد '+order.supplier.name))return;
+    setBusy(true);fail('');
+    try{
+      await purchasingApi.receiveOrder(order.id);
+      refresh('تم استلام '+order.orderNumber+' وتحديث المخزون وحساب المورد');
+      for(const key of ['purchase-orders','suppliers','batches','medicines','inventory'])
+        void client.invalidateQueries({queryKey:[key]});
+    }catch(err){fail(message(err));void client.invalidateQueries({queryKey:['purchase-requests']});}
+    finally{setBusy(false);}
+  }
+  return <section className="space-y-3 bg-teal-50 p-4 rounded-xl">
+    <h3 className="font-bold">أمر الشراء <bdi>{order.orderNumber}</bdi> · {labels[order.status]}</h3>
+    <p>{order.supplier.name} · مرجع الموافقة {row.supplierConfirmation}</p>
+    {order.items.map((i,k)=><p key={k} className="break-words">{i.medicine.tradeName} · دفعة {i.batchNumber} · صلاحية {i.expiryDate.slice(0,10)} · {i.quantity} × {i.costPrice} = {i.subtotal}</p>)}
+    <p className="font-bold">الإجمالي {order.totalAmount}</p>
+    {error&&<p role="alert">{error}</p>}
+    {order.status==='PENDING'&&<button className={primary} disabled={busy} onClick={receive}>استلام وتوريد كامل الشحنة</button>}
+    <a className="block underline" href={'/purchasing/orders?'+new URLSearchParams({order:order.orderNumber,branch:row.branchId})}>عرض في أوامر الشراء</a>
+  </section>;
 }

@@ -270,6 +270,7 @@ model Supplier {
 }
 
 model PurchaseOrder {
+  purchaseRequest         PurchaseRequest?
   id                      String         @id @default(uuid())
   companyId               String
   branchId                String
@@ -1311,6 +1312,10 @@ model OpeningBalanceItem {
 }
 
 model PurchaseRequest {
+  purchaseOrderId String? @unique
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  supplierConfirmation String?
+  convertedAt DateTime?
   id            String    @id @default(uuid())
   companyId     String
   branchId      String

@@ -1,5 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, NotFoundException, Param, Post, Query } from '@nestjs/common';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsNumber, IsObject, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { PurchasingService } from './purchasing.service';
+import { Equals, IsDateString, ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsNumber, IsObject, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,6 +23,19 @@ export class DecisionDto {
   @IsString() @MaxLength(500) note: string;
 }
 
+class QuotedLine {
+  @IsUUID() unitId: string;
+  @IsNumber({maxDecimalPlaces:4}) @Min(0.0001) @Max(99999999.9999) costPrice: number;
+  @IsString() @Matches(/\S/) @MaxLength(100) batchNumber: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({strict:true}) expiryDate: string;
+}
+export class ConvertRequestDto {
+  @IsUUID() supplierId: string;
+  @Equals(true) supplierConfirmed: boolean;
+  @Matches(/\S/) @MaxLength(160) confirmation: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsObject({each:true})
+  @ValidateNested({each:true}) @Type(()=>QuotedLine) items: QuotedLine[];
+}
 const createPermission='purchase-requests:create';
 const reviewPermission='purchase-requests:review';
 const canReview=(user:AuthenticatedUser)=>POLICY[reviewPermission].includes(user.role);
@@ -39,17 +53,21 @@ async function staffName(tx:Prisma.TransactionClient,user:AuthenticatedUser){
 
 @Controller('purchasing/requests')
 export class PurchaseRequestsController {
-  constructor(private db:PrismaService) {}
+  constructor(private db:PrismaService,private purchasing:PurchasingService) {}
 
   @Get()
   @Permission(createPermission)
   @Header('Cache-Control','private, no-store')
   async list(@CurrentUser() user:AuthenticatedUser,@Query('status') status='',@Query('page') page='1'){
     const access=scope(user);
-    if(!['','PENDING','APPROVED','REJECTED'].includes(status)) throw new BadRequestException();
+    if(!['','PENDING','APPROVED','REJECTED','CONVERTED'].includes(status)) throw new BadRequestException();
     const where={...access,createdBy:canReview(user)?undefined:user.id,status:status||undefined};
     const [requests,count,branches]=await this.db.$transaction([
-      this.db.purchaseRequest.findMany({where,orderBy:[{createdAt:'desc'},{id:'desc'}],
+      this.db.purchaseRequest.findMany({where,
+        include:{purchaseOrder:{select:{id:true,orderNumber:true,status:true,totalAmount:true,
+          supplier:{select:{name:true}},items:{select:{quantity:true,costPrice:true,subtotal:true,batchNumber:true,
+            expiryDate:true,medicine:{select:{tradeName:true}}}}}}},
+        orderBy:[{createdAt:'desc'},{id:'desc'}],
         take:15,skip:15*(Math.min(100000,Math.max(1,parseInt(page,10)||1))-1)}),
       this.db.purchaseRequest.count({where}),
       this.db.branch.findMany({where:{companyId:access.companyId,id:access.branchId,isActive:true},
@@ -114,6 +132,64 @@ export class PurchaseRequestsController {
         entityId:request.id,action:'PURCHASE_REQUEST_SUBMITTED',changes:{number,lines:items.length}}});
       return request;
     });
+  }
+
+  @Get(':id/suppliers')
+  @Permission(reviewPermission)
+  @Header('Cache-Control','private, no-store')
+  async suppliers(@CurrentUser() user:AuthenticatedUser,@Param('id') id:string){
+    const access=scope(user);
+    if(!canReview(user) || !POLICY['purchasing:write'].includes(user.role)) throw new ForbiddenException();
+    const row=await this.db.purchaseRequest.findFirst({where:{...access,id,status:'APPROVED'}});
+    if(!row) throw new NotFoundException();
+    return this.db.supplier.findMany({where:{companyId:row.companyId,branchId:row.branchId,isActive:true},
+      select:{id:true,name:true,companyName:true},orderBy:{name:'asc'}});
+  }
+
+  @Post(':id/convert')
+  @Permission(reviewPermission)
+  convert(@CurrentUser() user:AuthenticatedUser,@Param('id') id:string,@Body() dto:ConvertRequestDto){
+    const access=scope(user);
+    if(!canReview(user) || !POLICY['purchasing:write'].includes(user.role)) throw new ForbiddenException();
+    if(dto.supplierConfirmed!==true || !dto.confirmation?.trim()) throw new BadRequestException('وثّق موافقة المورد أولاً');
+    return this.db.$transaction(async tx=>{
+      await staffName(tx,user);
+      const row=await tx.purchaseRequest.findFirst({where:{...access,id}});
+      if(!row) throw new NotFoundException();
+      const {companyId,branchId}=row;
+      if(!row.reviewedBy || row.reviewedBy===row.createdBy || row.status!=='APPROVED' || row.purchaseOrderId)
+        throw new ConflictException('يلزم طلب معتمد لم يتحول لأمر شراء بعد');
+      const supplier=await tx.supplier.findFirst({where:{id:dto.supplierId,companyId,branchId,isActive:true,
+        branch:{companyId,isActive:true}}});
+      if(!supplier) throw new BadRequestException('المورد غير متاح لهذا الفرع');
+      const lines=row.items as {unitId:string;quantity:number;code:string;multiplier:number;label:string}[];
+      const quotes=new Map(dto.items.map(i=>[i.unitId,i]));
+      if(lines.length!==dto.items.length || quotes.size!==lines.length)
+        throw new BadRequestException('يجب تسعير كل بند معتمد مرة واحدة');
+      const units=await tx.medicineUnit.findMany({where:{id:{in:lines.map(l=>l.unitId)},medicine:{companyId}},
+        include:{medicine:{select:{isWeighed:true,code:true}}}});
+      const items=lines.map(line=>{
+        const unit=units.find(u=>u.id===line.unitId);
+        const quote=quotes.get(line.unitId);
+        if(!unit || !quote || unit.medicine.code!==line.code || unit.multiplier!==line.multiplier ||
+          (unit.medicine.isWeighed?'كجم':unit.label)!==line.label)
+          throw new BadRequestException('تغير الصنف أو الوحدة أو لا يطابق التسعير الطلب المعتمد');
+        return {medicineId:unit.medicineId,unitType:unit.unitType,quantity:line.quantity,
+          costPrice:quote.costPrice,batchNumber:quote.batchNumber.trim(),expiryDate:quote.expiryDate};
+      });
+      const confirmation=dto.confirmation.trim();
+      const claim=await tx.purchaseRequest.updateMany({where:{id,companyId,branchId,status:'APPROVED',purchaseOrderId:null},
+        data:{status:'CONVERTED',supplierConfirmation:confirmation,convertedAt:new Date()}});
+      if(claim.count!==1) throw new ConflictException('تم تحويل الطلب مسبقًا. حدّث السجل');
+      const order=await this.purchasing.create({companyId,branchId,supplierId:supplier.id,items,
+        notes:'طلب شراء '+row.number+' · موافقة المورد '+confirmation},user.id,user,
+        {tx,multipliers:lines.map(l=>l.multiplier)});
+      await tx.purchaseRequest.update({where:{id},data:{purchaseOrderId:order.id}});
+      await tx.auditLog.create({data:{companyId,branchId,userId:user.id,entityType:'PurchaseRequest',entityId:id,
+        action:'PURCHASE_REQUEST_CONVERTED',changes:{number:row.number,orderId:order.id,orderNumber:order.orderNumber,
+          supplierId:supplier.id,confirmation,reviewedBy:row.reviewedBy}}});
+      return {id:order.id,orderNumber:order.orderNumber,total:order.totalAmount};
+    },{timeout:15000});
   }
 
   @Post(':id/decision')

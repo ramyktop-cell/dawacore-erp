@@ -15,7 +15,9 @@ export class PurchasingService {
   /**
    * 1. إنشاء أمر الشراء كمسودة (Draft / PENDING)
    */
-  async create(dto: CreatePurchaseOrderDto, userId: string, actor?: AuthenticatedUser) {
+  async create(dto: CreatePurchaseOrderDto, userId: string, actor?: AuthenticatedUser,
+    conversion?: {tx: Prisma.TransactionClient; multipliers: number[]}) {
+    const db = conversion?.tx ?? this.prisma;
     if (!dto.items || dto.items.length === 0) {
       throw new BadRequestException('يجب إضافة صنف واحد على الأقل في أمر الشراء');
     }
@@ -29,7 +31,7 @@ export class PurchasingService {
       }
     }
 
-    const branch = await this.prisma.branch.findUnique({
+    const branch = await db.branch.findUnique({
       where: { id: dto.branchId },
       include: { company: true },
     });
@@ -40,7 +42,7 @@ export class PurchasingService {
       throw new BadRequestException('لا تملك صلاحية إنشاء أمر شراء لهذا الفرع');
     }
 
-    const supplier = await this.prisma.supplier.findUnique({
+    const supplier = await db.supplier.findUnique({
       where: { id: dto.supplierId },
     });
     if (!supplier) {
@@ -58,7 +60,7 @@ export class PurchasingService {
     let orderNumber = dto.orderNumber;
     if (!orderNumber) {
       const year = new Date().getFullYear();
-      const seq = await this.prisma.documentSequence.upsert({
+      const seq = await db.documentSequence.upsert({
         where: { type_year_branchId: { type: 'PURCHASE', year, branchId: dto.branchId } },
         update: { lastValue: { increment: 1 } },
         create: { type: 'PURCHASE', year, branchId: dto.branchId, lastValue: 1 },
@@ -75,15 +77,19 @@ export class PurchasingService {
     if (!['LANDED_COST', 'PERIOD_EXPENSE'].includes(expenseAllocationMethod)) {
       throw new BadRequestException('طريقة تحميل المصاريف الإضافية غير صالحة');
     }
-    const products = await this.prisma.medicine.findMany({where:{id:{in:dto.items.map(item=>item.medicineId)}},include:{units:true}});
-    const itemsData = dto.items.map((item) => {
+    const products = await db.medicine.findMany({where:{id:{in:dto.items.map(item=>item.medicineId)}},include:{units:true}});
+    const itemsData = dto.items.map((item, index) => {
       const product = products.find(product=>product.id===item.medicineId);
       if (!product) throw new BadRequestException('صنف الشراء غير موجود');
-      const multiplier = product.isWeighed ? 1000 : 1;
+      const multiplier = product.isWeighed ? 1000 : (conversion?.multipliers[index] ?? 1);
       const base = new Prisma.Decimal(item.quantity).times(multiplier);
       if (!base.isInteger() || base.lessThan(1) || base.greaterThan(2147483647)) throw new BadRequestException('كمية الشراء يجب أن تطابق دقة المخزون؛ الوزن بالكيلو بدقة الجرام');
-      const lineSubtotal = item.quantity * item.costPrice;
-      totalAmount += lineSubtotal;
+      const lineSubtotal = conversion
+        ? new Prisma.Decimal(item.quantity).times(item.costPrice).toDecimalPlaces(2).toNumber()
+        : item.quantity * item.costPrice;
+      totalAmount = conversion ? new Prisma.Decimal(totalAmount).plus(lineSubtotal).toNumber() : totalAmount + lineSubtotal;
+      if (conversion && (lineSubtotal <= 0 || totalAmount > 9999999999.99))
+        throw new BadRequestException('راجع إجمالي تكلفة الأصناف');
       if (item.sellingPrice !== undefined && item.sellingPrice < item.costPrice) {
         throw new BadRequestException(`سعر بيع الصنف ${item.medicineId} أقل من التكلفة`);
       }
@@ -105,7 +111,7 @@ export class PurchasingService {
       throw new BadRequestException('المبلغ المدفوع غير صالح أو أكبر من إجمالي أمر الشراء');
     }
 
-    return await this.prisma.purchaseOrder.create({
+    return await db.purchaseOrder.create({
       data: {
         companyId,
         branchId: dto.branchId,

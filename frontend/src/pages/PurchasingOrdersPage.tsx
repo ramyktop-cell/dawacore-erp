@@ -25,8 +25,8 @@ import { supplierDocumentsApi } from '../api/supplier-documents';
 import { SupplierPaymentModal } from '../components/suppliers/SupplierPaymentModal';
 
 export const PurchasingOrdersPage: React.FC = () => {
-  const [search, setSearch] = useState('');
-  const [branchId, setBranchId] = useState('');
+  const [search, setSearch] = useState(()=>new URLSearchParams(window.location.search).get('order')||'');
+  const [branchId, setBranchId] = useState(()=>new URLSearchParams(window.location.search).get('branch')||'');
   const [supplierId, setSupplierId] = useState('');
   const [statusFilter, setStatusFilter] = useState<PurchaseStatus | ''>('');
   const [page, setPage] = useState(1);

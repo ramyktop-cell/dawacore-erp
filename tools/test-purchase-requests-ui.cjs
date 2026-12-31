@@ -17,16 +17,24 @@ async function test(){
     const user={companyId:'a',branchId:'b',id:'u',role:'INVENTORY'};
     useAuthStore.setState({user});
     window.manager=()=>useAuthStore.setState({user:{...user,id:'m',role:'BRANCH_MANAGER'}});
-    axios.get=async url=>({data:url.endsWith('/catalog')?
+    axios.get=async url=>({data:url.endsWith('/suppliers')?[{id:'s',name:'Supplier'}]:url.endsWith('/catalog')?
       [{id:'unit',label:'Piece',multiplier:1,medicine:{tradeName:'Frame',code:'F01',isWeighed:false}}]:
       {requests:records.slice(),branches:[{id:'b',name:'Main'}],canReview:useAuthStore.getState().user.id==='m',count:records.length}});
     axios.post=async(url,data)=>{
-      if(url.endsWith('/decision')){
+      if(url.endsWith('/convert')){
+        window.converted=data;
+        records[0]={...records[0],status:'CONVERTED',supplierConfirmation:data.confirmation,
+          purchaseOrder:{id:'po',orderNumber:'PO-1',supplier:{name:'Supplier'},totalAmount:'120',status:'PENDING',
+            items:[{...data.items[0],quantity:12,subtotal:'120',medicine:{tradeName:'Frame'}}]}};
+        return {data:records[0].purchaseOrder};
+      }else if(url.endsWith('/receive')){
+        records[0]={...records[0],purchaseOrder:{...records[0].purchaseOrder,status:'RECEIVED'}};
+      }else if(url.endsWith('/decision')){
         records[0]={...records[0],status:data.status,reviewerName:'Manager',reviewedAt:new Date().toISOString(),decisionNote:data.note};
         window.decision=data;
       }else{
         window.payload=data;
-        records.push({...data,id:'pr1',number:'PR-MAIN-00001',createdBy:'u',createdAt:new Date().toISOString(),
+        records.unshift({...data,id:'pr'+records.length,number:'PR-MAIN-0000'+records.length,createdBy:'u',createdAt:new Date().toISOString(),
           status:'PENDING',branchName:'Main',requesterName:'Inventory',items:[{...data.items[0],label:'Piece',name:'Frame',code:'F01'}]});
       }
       return {data:records[0]};
@@ -73,6 +81,34 @@ async function test(){
     await page.type('details textarea','Received');
     await page.click('details button:last-child');
     await page.waitForFunction(()=>window.decision?.status==='REJECTED');
+    await page.waitForSelector('details textarea',{hidden:true});
+    await page.click('button:enabled');
+    await page.type('input[type=search]','Frame');
+    await page.waitForSelector('form button.w-full');
+    await page.click('form button.w-full');
+    await page.type('textarea','Approved branch request');
+    await page.type('input[type=number]','2');
+    await page.click('button[type=submit]');
+    await page.waitForSelector('details textarea');
+    await page.click('details summary');
+    await page.click('details[open] fieldset button:first-child');
+    await page.waitForFunction(()=>window.decision?.status==='APPROVED');
+    await page.waitForSelector('details > button');
+    await page.click('details > button');
+    await page.waitForSelector('option[value="s"]');
+    await page.select('select[name=supplier]','s');
+    await page.type('input[name=confirmation]','Quote-01');
+    await page.type('input[type=number]','10');
+    await page.type('input[name=batch-unit]','A');
+    await page.$eval('input[type=date]',el=>el.value='2099-03-01');
+    await page.click('input[name=confirmed]');
+    await page.click('details button[type=submit]');
+    await page.waitForSelector('details section button');
+    assert.equal(await page.evaluate(()=>window.converted.supplierConfirmed),true);
+    assert.equal(await page.evaluate(()=>window.converted.items[0].quantity),undefined);
+    await page.click('details section button');
+    await page.waitForFunction(()=>document.body.innerText.includes('تم الاستلام والتوريد'));
+    console.log('PASS supplier approval, conversion and receipt');
     console.log('PASS Chrome: mobile, search, quantity, send, requester view, manager rejection reason');
   }finally{await browser.close();}
 }
