@@ -63,9 +63,9 @@ jobs:
       - name: Configure isolated test environment
         shell: bash
         run: |
+          # test/security-env.cjs generates a fresh signing key. Keep dotenv from overriding it.
           cat > .env.test <<'EOF'
           DATABASE_URL=postgresql://test:test@127.0.0.1:5433/dawacore_test
-          JWT_SECRET=ci-only-test-secret-change-per-run
           NODE_ENV=test
           DISABLE_BACKGROUND_JOBS=true
           EOF
