@@ -51,9 +51,10 @@ describe('ReturnsController', () => {
       ],
     };
 
-    const response = await controller.createReturn(dto);
+    const user = { id: dto.cashierId };
+    const response = await controller.createReturn(dto, { user });
     expect(response).toEqual(mockResult);
-    expect(service.create).toHaveBeenCalledWith(dto, undefined);
+    expect(service.create).toHaveBeenCalledWith(dto, user.id, user);
   });
 });
 

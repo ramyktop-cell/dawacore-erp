@@ -1,3 +1,4 @@
+import { PdfExportService } from '../modules/accounting/reports/services/pdf-export.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { SalesController } from './sales.controller';
 import { SalesService } from './sales.service';
@@ -12,6 +13,7 @@ describe('SalesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SalesController],
       providers: [
+        { provide: PdfExportService, useValue: {} },
         {
           provide: SalesService,
           useValue: {
@@ -72,8 +74,9 @@ describe('SalesController', () => {
       ],
     };
 
-    const response = await controller.createSale(dto);
+    const user = { id: dto.cashierId };
+    const response = await controller.createSale(dto, { user });
     expect(response).toEqual(mockResult);
-    expect(service.createSale).toHaveBeenCalledWith(dto);
+    expect(service.createSale).toHaveBeenCalledWith(dto, user);
   });
 });

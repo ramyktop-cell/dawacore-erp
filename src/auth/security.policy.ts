@@ -11,6 +11,7 @@ const stock = [...managers, Role.INVENTORY];
 const staff = [...finance, Role.INVENTORY, Role.CASHIER];
 export const POLICY: Record<string, readonly Role[]> = {
  'optical:prescriptions': managers,
+ 'audit:read': [Role.SUPER_ADMIN],
  'users:directory': staff,
  'users:read': [Role.SUPER_ADMIN, Role.COMPANY_ADMIN],
  'users:write': [Role.SUPER_ADMIN, Role.COMPANY_ADMIN],
@@ -35,5 +36,6 @@ export const POLICY: Record<string, readonly Role[]> = {
  'receipts:read': finance, 'receipts:write': finance, 'receipts:approve': managers,
  'stock-count:read': [...stock, Role.ACCOUNTANT], 'stock-count:write': stock, 'stock-count:approve': managers,
  'opening-balance:read': finance, 'opening-balance:write': finance, 'opening-balance:approve': managers,
+ 'auth:session': staff,
  'auth:verify': [...managers, Role.CASHIER],
 };

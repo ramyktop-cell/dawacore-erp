@@ -51,6 +51,7 @@ describe('اختبارات التزامن الحرجة (Concurrency & Pessimisti
 
     const medicine = await prisma.medicine.create({
       data: {
+        companyId: company.id,
         code: `MED-${suffix}`,
         barcode: `BAR-${suffix}`,
         tradeName: `Concurrency Medicine ${suffix}`,

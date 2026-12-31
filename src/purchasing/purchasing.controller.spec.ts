@@ -1,3 +1,4 @@
+import { PurchaseDocumentsService } from './purchase-documents.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PurchasingController } from './purchasing.controller';
 import { PurchasingService } from './purchasing.service';
@@ -10,6 +11,7 @@ describe('PurchasingController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PurchasingController],
       providers: [
+        { provide: PurchaseDocumentsService, useValue: {} },
         {
           provide: PurchasingService,
           useValue: {

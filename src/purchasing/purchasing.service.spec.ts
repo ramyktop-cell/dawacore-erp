@@ -26,6 +26,8 @@ describe('PurchasingService', () => {
           provide: PrismaService,
           useValue: {
             branch: { findUnique: jest.fn() },
+            medicine: { findMany: jest.fn().mockResolvedValue([{ id: mockMedicineId, companyId: 'comp-1', units: [] }]) },
+            documentSequence: { upsert: jest.fn().mockResolvedValue({ lastValue: 1 }) },
             supplier: { findUnique: jest.fn() },
             purchaseOrder: {
               findUnique: jest.fn(),
@@ -60,7 +62,7 @@ describe('PurchasingService', () => {
 
     it('يجب إنشاء مسودة أمر شراء بنجاح مع حالة PENDING', async () => {
       (prisma.branch.findUnique as jest.Mock).mockResolvedValue({ id: mockBranchId, companyId: 'comp-1' });
-      (prisma.supplier.findUnique as jest.Mock).mockResolvedValue({ id: mockSupplierId });
+      (prisma.supplier.findUnique as jest.Mock).mockResolvedValue({ id: mockSupplierId, companyId: 'comp-1' });
       (prisma.purchaseOrder.create as jest.Mock).mockResolvedValue({
         id: 'po-1',
         orderNumber: 'PO-2026-00001',

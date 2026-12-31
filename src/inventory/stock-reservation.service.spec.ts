@@ -138,7 +138,7 @@ describe('StockReservationService (Acceptance Test Matrix)', () => {
       expect(result.allocations).toHaveLength(2);
 
       // Verify lock timeout was set
-      expect(txMock.$executeRawUnsafe).toHaveBeenCalledWith("SET LOCAL lock_timeout = '2s';");
+      expect(txMock.$executeRawUnsafe).toHaveBeenCalledWith("SET LOCAL lock_timeout = '5s';");
 
       // Verify first allocation (Depleted batch 1)
       expect(result.allocations[0]).toEqual({
@@ -237,7 +237,7 @@ describe('StockReservationService (Acceptance Test Matrix)', () => {
   });
 
   describe('4. عزل التزامن اللحظي والقفل الحصري (Concurrency & Pessimistic Lock Timeout)', () => {
-    it('يجب أن يضبط lock_timeout = 2s قبل الاستعلام المقفول FOR UPDATE', async () => {
+    it('يجب أن يضبط lock_timeout = 5s قبل الاستعلام المقفول FOR UPDATE', async () => {
       (prisma.medicineUnit.findUnique as jest.Mock).mockResolvedValue({
         medicineId: mockMedicineId,
         unitType: UnitType.UNIT,
@@ -279,7 +279,7 @@ describe('StockReservationService (Acceptance Test Matrix)', () => {
         'INV-2026-003',
       );
 
-      expect(txMock.$executeRawUnsafe).toHaveBeenCalledWith("SET LOCAL lock_timeout = '2s';");
+      expect(txMock.$executeRawUnsafe).toHaveBeenCalledWith("SET LOCAL lock_timeout = '5s';");
     });
   });
 

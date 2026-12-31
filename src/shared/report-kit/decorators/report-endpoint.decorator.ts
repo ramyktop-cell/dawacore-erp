@@ -2,6 +2,7 @@ import { applyDecorators, Get, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../../auth/guards/permissions.guard';
+import { Permission } from '../../../auth/security.policy';
 import { Permissions } from '../../../auth/decorators/permissions.decorator';
 
 /**
@@ -32,6 +33,7 @@ export interface ReportViewOptions {
 export function ReportView(options: ReportViewOptions) {
   return applyDecorators(
     UseGuards(JwtAuthGuard, PermissionsGuard, ThrottlerGuard),
+    Permission(options.permission.startsWith('reports.inventory.') ? 'stock-reports:read' : 'reports:read'),
     Permissions(options.permission),
     Throttle({ default: { limit: 30, ttl: 60_000 } }),
     Get(options.path ?? '/'),
@@ -64,6 +66,7 @@ export interface ReportExportOptions {
 export function ReportExport(options: ReportExportOptions) {
   return applyDecorators(
     UseGuards(JwtAuthGuard, PermissionsGuard, ThrottlerGuard),
+    Permission(options.permission.startsWith('reports.inventory.') ? 'stock-reports:read' : 'reports:read'),
     Permissions(options.permission),
     Throttle({ default: { limit: 5, ttl: 60_000 } }),
     Get(options.path),

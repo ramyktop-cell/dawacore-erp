@@ -150,20 +150,35 @@ export class LicensingService implements OnModuleInit {
   public verifyKey(key: string, expectedHwid: string): LicenseInfo {
     try {
       const parts = key.split('.');
-      if (parts.length !== 2) {
-        return { isActivated: false, hwid: expectedHwid, error: 'صيغة مفتاح الترخيص غير صالحة' };
-      }
+      let payloadBase64: string;
+      if (parts.length === 3 && parts[0] === 'v2') {
+        const [, encoded, signature] = parts;
+        const bytes = Buffer.from(signature, 'base64url');
+        const keyPath = process.env.LICENSE_PUBLIC_KEY_PATH || path.join(process.cwd(), 'license-public.pem');
+        const publicKey = crypto.createPublicKey(fs.readFileSync(keyPath));
+        if (publicKey.asymmetricKeyType !== 'ed25519' ||
+            bytes.toString('base64url') !== signature ||
+            !crypto.verify(null, Buffer.from('v2.' + encoded), publicKey, bytes)) {
+          return { isActivated: false, hwid: expectedHwid, error: 'Invalid license signature' };
+        }
+        payloadBase64 = encoded;
+      } else {
+        if (parts.length !== 2 || process.env.LICENSE_PUBLIC_KEY_PATH) {
+          return { isActivated: false, hwid: expectedHwid, error: 'صيغة مفتاح الترخيص غير صالحة' };
+        }
 
-      const [payloadBase64, signature] = parts;
-      const expectedSig = crypto
-        .createHmac('sha256', this.secretKey)
-        .update(payloadBase64)
-        .digest('hex')
-        .substring(0, 24)
-        .toUpperCase();
+        payloadBase64 = parts[0];
+        const signature = parts[1];
+        const expectedSig = crypto
+          .createHmac('sha256', this.secretKey)
+          .update(payloadBase64)
+          .digest('hex')
+          .substring(0, 24)
+          .toUpperCase();
 
-      if (signature.toUpperCase() !== expectedSig) {
-        return { isActivated: false, hwid: expectedHwid, error: 'توقيع المفتاح غير معتمد أو تم التلاعب به' };
+        if (signature.toUpperCase() !== expectedSig) {
+          return { isActivated: false, hwid: expectedHwid, error: 'توقيع المفتاح غير معتمد أو تم التلاعب به' };
+        }
       }
 
       const jsonStr = Buffer.from(payloadBase64, 'base64').toString('utf8');

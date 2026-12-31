@@ -146,6 +146,7 @@ async function createAgingFixture(
   // 5. Medicine + Batch (لتفادي فشل FK في SaleItem)
   const medicine = await prisma.medicine.create({
     data: {
+      companyId: company.id,
       code: `MED-${suffix}`,
       barcode: `BAR-${suffix}`,
       tradeName: `Medicine ${suffix}`,

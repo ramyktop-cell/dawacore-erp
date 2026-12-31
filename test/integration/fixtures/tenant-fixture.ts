@@ -104,6 +104,7 @@ export async function createTenantFixture(
 
     const medicine = await prisma.medicine.create({
       data: {
+        companyId: company.id,
         code: `MED-${medSuffix}`,
         barcode: `BAR-${medSuffix}`,
         tradeName,

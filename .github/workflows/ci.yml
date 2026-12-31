@@ -29,8 +29,9 @@ jobs:
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
       - run: npm run build
+      - run: npm --prefix frontend ci --ignore-scripts
       - name: Security regression tests
-        run: npm run test:security -- --runInBand
+        run: npm run test:security
 
   integration:
     name: Backend integration tests
@@ -58,6 +59,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci --ignore-scripts
       - run: npx prisma generate
+      - run: npm --prefix frontend ci --ignore-scripts
       - name: Configure isolated test environment
         shell: bash
         run: |

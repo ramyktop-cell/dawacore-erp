@@ -22,6 +22,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @Permission('auth:session')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'تسجيل الخروج من المنظومة' })
   async logout(@Req() req: any) {
@@ -45,6 +46,7 @@ export class AuthController {
   }
 
   @Post('page-view')
+  @Permission('auth:session')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'تسجيل فتح أو دخول شاشة معينة' })
   async trackPageView(@Body() body: { screenName: string; path?: string }, @Req() req: any) {

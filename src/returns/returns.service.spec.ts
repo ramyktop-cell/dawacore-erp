@@ -16,6 +16,7 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
   const mockBatchId = '55555555-5555-5555-a555-555555555555';
   const mockSaleItemId = '66666666-6666-6666-a666-666666666666';
 
+  const actor = { id: mockCashierId, branchId: mockBranchId, companyId: 'comp-1', role: 'CASHIER' as const, roles: [] };
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -44,6 +45,7 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
   describe('create Validations & Integrity Rules', () => {
     it('يجب أن يرمي NotFoundException إذا كانت الفاتورة الأصلية غير موجودة', async () => {
       const txMock = {
+        branch: { findUnique: jest.fn().mockResolvedValue({ id: mockBranchId, companyId: actor.companyId }) },
         $queryRaw: jest.fn().mockResolvedValue([]),
       };
       (prisma.$transaction as jest.Mock).mockImplementation(async (cb) => cb(txMock));
@@ -53,12 +55,13 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
           saleId: mockSaleId,
           refundMethod: PaymentMethod.CASH,
           items: [{ saleItemId: mockSaleItemId, returnQuantity: 1 }],
-        }),
+        }, mockCashierId, actor),
       ).rejects.toThrow(NotFoundException);
     });
 
     it('يجب منع استرجاع كمية تتجاوز المباع الأصلي (Return Integrity Rule)', async () => {
       const txMock = {
+        branch: { findUnique: jest.fn().mockResolvedValue({ id: mockBranchId, companyId: actor.companyId }) },
         $queryRaw: jest.fn().mockResolvedValue([
           { id: mockSaleId, status: 'COMPLETED', branchId: mockBranchId, subTotal: 200, discountTotal: 0 },
         ]),
@@ -84,12 +87,13 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
           saleId: mockSaleId,
           refundMethod: PaymentMethod.CASH,
           items: [{ saleItemId: mockSaleItemId, returnQuantity: 2 }],
-        }),
+        }, mockCashierId, actor),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('يجب تنفيذ المرتجع السليم بنجاح مع التكلفة التاريخية والـ Outbox Event', async () => {
       const txMock = {
+        branch: { findUnique: jest.fn().mockResolvedValue({ id: mockBranchId, companyId: actor.companyId }) },
         $queryRaw: jest.fn().mockResolvedValue([
           { id: mockSaleId, status: 'COMPLETED', branchId: mockBranchId, subTotal: 100, discountTotal: 0, shiftId: mockShiftId },
         ]),
@@ -144,7 +148,7 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
           refundMethod: PaymentMethod.CASH,
           items: [{ saleItemId: mockSaleItemId, returnQuantity: 1, condition: ReturnCondition.RESTOCKABLE }],
         },
-        mockCashierId,
+        mockCashierId, actor,
       );
 
       expect(result.success).toBe(true);

@@ -22,7 +22,7 @@ import { credentialVersion, JWT_AUDIENCE, JWT_ISSUER, requireJwtSecret } from '.
 
 describe('Security boundaries (no database access)', () => {
  let app: any, jwt: JwtService, user: any, passwordHash: string;
- const mock: any = { user: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), update: jest.fn(), create: jest.fn() }, branch: {findFirst: jest.fn()}, company:{findUnique:jest.fn()} };
+ const mock: any = { accountingOutbox:{updateMany:jest.fn().mockResolvedValue({count:0}),findMany:jest.fn().mockResolvedValue([])}, auditLog:{create:jest.fn().mockResolvedValue({})}, user: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), update: jest.fn(), create: jest.fn() }, branch: {findFirst: jest.fn()}, company:{findUnique:jest.fn()} };
  beforeAll(async () => {
   passwordHash = await bcrypt.hash('test-password-not-a-default', 4);
   const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -51,10 +51,12 @@ describe('Security boundaries (no database access)', () => {
    for(const name of Object.getOwnPropertyNames(proto)){
     const fn=proto[name];if(typeof fn!=='function'||Reflect.getMetadata(METHOD_METADATA,fn)===undefined)continue;
     count++;
-    manifest.push({controller:controller.name,method:name,prefix:Reflect.getMetadata(PATH_METADATA,controller),path:Reflect.getMetadata(PATH_METADATA,fn),httpMethod:RequestMethod[Reflect.getMetadata(METHOD_METADATA,fn)],permission:Reflect.getMetadata(PERMISSION,fn)||'PUBLIC'});
-    if(Reflect.getMetadata(PUBLIC_ROUTE,fn)){
-     expect([`AuthController.login`,`LicensingController.getStatus`,`LicensingController.activate`]).toContain(`${controller.name}.${name}`);
-    }else expect(POLICY[Reflect.getMetadata(PERMISSION,fn)]).toBeDefined();
+    const permission = Reflect.getMetadata(PERMISSION,fn) ?? Reflect.getMetadata(PERMISSION,controller);
+    const isPublic = Reflect.getMetadata(PUBLIC_ROUTE,fn) ?? Reflect.getMetadata(PUBLIC_ROUTE,controller);
+    manifest.push({controller:controller.name,method:name,prefix:Reflect.getMetadata(PATH_METADATA,controller),path:Reflect.getMetadata(PATH_METADATA,fn),httpMethod:RequestMethod[Reflect.getMetadata(METHOD_METADATA,fn)],permission:isPublic?'PUBLIC':permission});
+    if(isPublic){
+     expect([`AuthController.login`,`AuthController.changePassword`,`AppController.getHealth`,`BrandingController.getBranding`,`LicensingController.getStatus`,`LicensingController.activate`]).toContain(`${controller.name}.${name}`);
+    }else expect({controller:controller.name,method:name,allowed:POLICY[permission]}).toEqual(expect.objectContaining({allowed:expect.any(Array)}));
    }
   }
   expect(count).toBeGreaterThan(130);
@@ -67,7 +69,7 @@ describe('Security boundaries (no database access)', () => {
    for(const name of Object.getOwnPropertyNames(proto)){
     const fn=proto[name];if(typeof fn!=='function')continue;
     const method=Reflect.getMetadata(METHOD_METADATA,fn);
-    if(method===undefined||Reflect.getMetadata(PUBLIC_ROUTE,fn))continue;
+    if(method===undefined||(Reflect.getMetadata(PUBLIC_ROUTE,fn)??Reflect.getMetadata(PUBLIC_ROUTE,controller)))continue;
     for(const prefix of [Reflect.getMetadata(PATH_METADATA,controller)].flat())for(const suffix of [Reflect.getMetadata(PATH_METADATA,fn)].flat()){
      const url=('/'+prefix+'/'+suffix).replace(/\/+/g,'/').replace(/:[^/]+/g,'00000000-0000-4000-8000-000000000001');
      const verb=RequestMethod[method].toLowerCase();
@@ -78,6 +80,7 @@ describe('Security boundaries (no database access)', () => {
   }
  });
  it('login is public and emits a usable JWT',async()=>{
+  mock.user.findMany.mockResolvedValueOnce([user]);
   const result=await request(app.getHttpServer()).post('/auth/login').send({username:'cashier',password:'test-password-not-a-default'}).expect(200);
   expect(jwt.verify(result.body.accessToken).sub).toBe('u1');
   expect(JSON.stringify(result.body)).not.toContain(passwordHash);

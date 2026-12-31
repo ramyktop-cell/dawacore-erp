@@ -51,6 +51,12 @@ export class UsersController {
     );
   }
 
+  @Get('directory')
+  @Permission('users:directory')
+  directory(@CurrentUser() actor: Parameters<UsersService['directory']>[0]) {
+    return this.service.directory(actor);
+  }
+
   @Get(':id')
   @Permission('users:read')
   @ApiOperation({ summary: 'عرض تفاصيل مستخدم محدد' })

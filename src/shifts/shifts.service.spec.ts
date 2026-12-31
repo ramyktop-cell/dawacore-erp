@@ -13,6 +13,7 @@ describe('ShiftsService', () => {
   const mockUserId = '22222222-2222-4222-a222-222222222222';
   const mockShiftId = '33333333-3333-4333-a333-333333333333';
 
+  const actor = { id: mockUserId, branchId: mockBranchId, companyId: 'comp-1', role: 'CASHIER' as const, roles: [] };
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -26,6 +27,8 @@ describe('ShiftsService', () => {
           useValue: {
             branch: { findUnique: jest.fn() },
             shift: {
+              aggregate: jest.fn().mockResolvedValue({ _max: { shiftNumber: null } }),
+              updateMany: jest.fn().mockResolvedValue({ count: 1 }),
               findFirst: jest.fn(),
               findUnique: jest.fn(),
               count: jest.fn().mockResolvedValue(0),
@@ -56,7 +59,7 @@ describe('ShiftsService', () => {
           branchId: mockBranchId,
           userId: mockUserId,
           openingBalance: '50000.00',
-        }),
+        }, actor),
       ).rejects.toThrow(NotFoundException);
     });
 
@@ -76,7 +79,7 @@ describe('ShiftsService', () => {
         branchId: mockBranchId,
         userId: mockUserId,
         openingBalance: '50000.00',
-      });
+      }, actor);
 
       expect(result.status).toBe(ShiftStatus.OPEN);
       expect(result.openingBalance).toEqual(new Prisma.Decimal('50000.00'));
@@ -86,6 +89,7 @@ describe('ShiftsService', () => {
   describe('closeShift', () => {
     it('يجب إغلاق الوردية وحساب الفرق بين النقد الفعلي والمتوقع', async () => {
       const shiftData = {
+        companyId: actor.companyId, userId: actor.id,
         id: mockShiftId,
         shiftNumber: 1,
         openingBalance: new Prisma.Decimal('50000.00'),
@@ -93,8 +97,8 @@ describe('ShiftsService', () => {
         status: ShiftStatus.OPEN,
       };
 
-      (prisma.shift.findUnique as jest.Mock).mockResolvedValue(shiftData);
-      (prisma.shift.update as jest.Mock).mockResolvedValue({
+      (prisma.shift.findUnique as jest.Mock).mockResolvedValueOnce(shiftData);
+      (prisma.shift.findUnique as jest.Mock).mockResolvedValue({
         ...shiftData,
         status: ShiftStatus.CLOSED,
         actualCash: new Prisma.Decimal('150000.00'),
@@ -104,7 +108,7 @@ describe('ShiftsService', () => {
       const result = await service.closeShift(mockShiftId, {
         actualCash: 150000,
         notes: 'مطابقة تامة',
-      });
+      }, actor);
 
       expect(result.status).toBe(ShiftStatus.CLOSED);
       expect(result.cashDifference).toEqual(new Prisma.Decimal('0.00'));
