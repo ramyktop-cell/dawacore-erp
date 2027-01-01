@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import { Injectable, BadRequestException, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -21,7 +22,7 @@ export class SalesInvoicesService {
       throw new BadRequestException('يجب إضافة صنف واحد على الأقل في الفاتورة');
     }
 
-    return await this.prisma.$transaction(async (tx) => {
+    return await postingTransaction(this.prisma, async (tx, enqueue) => {
       // 0. استخراج والتحقق الصارم من معرف الشركة والفرع (عزل المستأجرين H01)
       let effectiveCompanyId = currentUser && currentUser.role !== 'SUPER_ADMIN'
         ? currentUser.companyId
@@ -339,34 +340,30 @@ export class SalesInvoicesService {
         }
       }
 
-      try {
-        const paymentsList: Array<{ method: string; amount: number }> = [];
-        if (Number(invoice.paidAmount) > 0) {
-          paymentsList.push({
-            method: invoice.paymentMethod,
-            amount: Number(invoice.paidAmount),
-          });
-        }
-        if (Number(invoice.remainingAmount) > 0) {
-          paymentsList.push({
-            method: 'CREDIT',
-            amount: Number(invoice.remainingAmount),
-          });
-        }
-
-        this.eventEmitter.emit('sale.completed', {
-          saleId: invoice.id,
-          invoiceNumber: invoice.invoiceNumber,
-          companyId: invoice.companyId,
-          branchId: invoice.branchId,
-          grandTotal: Number(invoice.netAmount),
-          totalCost,
-          payments: paymentsList,
-          cashierId: invoice.userId,
+      const paymentsList: Array<{ method: string; amount: number }> = [];
+      if (Number(invoice.paidAmount) > 0) {
+        paymentsList.push({
+          method: invoice.paymentMethod,
+          amount: Number(invoice.paidAmount),
         });
-      } catch (err: any) {
-        console.error('Failed to emit sale.completed event:', err.message);
       }
+      if (Number(invoice.remainingAmount) > 0) {
+        paymentsList.push({
+          method: 'CREDIT',
+          amount: Number(invoice.remainingAmount),
+        });
+      }
+
+      await enqueue({ data: { eventType: 'SALE_COMPLETED', payload: {
+        saleId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        companyId: invoice.companyId,
+        branchId: invoice.branchId,
+        grandTotal: Number(invoice.netAmount),
+        totalCost,
+        payments: paymentsList,
+        cashierId: invoice.userId,
+      } } });
 
       return { ...invoice, customerBalance };
     });

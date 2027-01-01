@@ -5,7 +5,7 @@ import { useAuthStore } from '../stores/auth.store';
 import { VirtualKeyboard } from '../components/common/VirtualKeyboard';
 import { usePlatformBrand } from '../hooks/usePlatformBrand';
 
-export const LoginPage: React.FC = () => {
+export const LoginPage: React.FC<{ checkingLicense: boolean }> = ({ checkingLicense }) => {
   const navigate = useNavigate();
   const { platform, deploymentBadgeText, brandCssVars } = usePlatformBrand();
   const [logoError, setLogoError] = useState(false);
@@ -25,6 +25,7 @@ export const LoginPage: React.FC = () => {
 
   const handleSubmit = async (e?: React.FormEvent, companyId?: string) => {
     if (e) e.preventDefault();
+    if (checkingLicense || isLoading) return;
     if (!username.trim() || !password.trim()) {
       setErrorMsg('يرجى إدخال اسم المستخدم وكلمة المرور');
       return;
@@ -53,33 +54,7 @@ export const LoginPage: React.FC = () => {
       localStorage.setItem('dawacore_user', JSON.stringify(data.user));
       useAuthStore.getState().setAuth(data.user, data.accessToken);
 
-      // تسجيل دخول المستخدم في سجل الرقابة
-      try {
-        await fetch('/api/dashboard/audit-logs/track', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${data.accessToken}`,
-          },
-          body: JSON.stringify({
-            companyId: data.user.companyId,
-            branchId: data.user.branchId,
-            userId: data.user.id || data.user.username,
-            userName: data.user.name || data.user.username,
-            userRole: data.user.role,
-            action: 'USER_LOGIN',
-            actionLabel: 'تسجيل دخول',
-            entityType: 'تسجيل الدخول',
-            entityId: data.user.id,
-            screenName: 'شاشة تسجيل الدخول',
-            path: '/login',
-            summary: `قام المستخدم (${data.user.name || data.user.username}) بتسجيل الدخول إلى النظام بنجاح`,
-          }),
-        });
-      } catch {
-        // ignore audit failure on login
-      }
-
+      // The server records USER_LOGIN before returning its response.
       // التوجيه المباشر بناءً على الصلاحيات
       const role = data.user.role || (data.user.roles && data.user.roles[0]);
       if (role === 'CASHIER') {
@@ -210,7 +185,7 @@ export const LoginPage: React.FC = () => {
             <p className="mb-2 text-xs font-bold text-teal-800">اختر الشركة لإكمال تسجيل الدخول</p>
             <div className="grid gap-2">
               {companyChoices.map((company) => (
-                <button key={company.id} type="button" disabled={isLoading} onClick={() => handleSubmit(undefined, company.id)}
+                <button key={company.id} type="button" disabled={checkingLicense || isLoading} onClick={() => handleSubmit(undefined, company.id)}
                   className="rounded-lg border border-teal-300 bg-white p-2 text-sm font-bold text-teal-800 hover:bg-teal-100">
                   {company.name}
                 </button>
@@ -307,11 +282,11 @@ export const LoginPage: React.FC = () => {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={checkingLicense || isLoading}
             className="w-full rounded-xl py-3 text-sm font-bold text-white shadow-lg transition hover:opacity-95 active:scale-[0.99] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
             style={{ backgroundColor: platform.secondaryColor }}
           >
-            {isLoading ? (
+            {checkingLicense ? <span role="status">جارٍ الاتصال والتحقق من الترخيص…</span> : isLoading ? (
               <>
                 <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 <span>جارٍ التحقق...</span>

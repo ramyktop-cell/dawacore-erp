@@ -10,9 +10,13 @@ export interface LicenseStatus {
   error?: string;
 }
 
+let checking: Promise<LicenseStatus> | undefined;
+
 export const licensingApi = {
   getStatus: (): Promise<LicenseStatus> =>
-    axios.get('/api/licensing/status').then((res) => res.data),
+    checking ??= axios.get<LicenseStatus>('/api/licensing/status')
+      .then(res => res.data)
+      .finally(() => { checking = undefined; }),
 
   activate: (licenseKey: string): Promise<LicenseStatus> =>
     axios.post('/api/licensing/activate', { licenseKey }).then((res) => res.data),

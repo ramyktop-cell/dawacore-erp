@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import {
   Injectable,
   NotFoundException,
@@ -61,7 +62,7 @@ export class ReceiptsService {
     const receiptNumber = `REC-${year}-${String(sequence.lastValue).padStart(5, '0')}`;
 
     // 4. الحفظ في قاعدة البيانات في معاملة ذرية Transaction
-    const receipt = await this.prisma.$transaction(async (tx) => {
+    const receipt = await postingTransaction(this.prisma, async (tx, enqueue) => {
       const created = await tx.receipt.create({
         data: {
           companyId: dto.companyId,
@@ -109,7 +110,7 @@ export class ReceiptsService {
         });
       }
 
-      await tx.accountingOutbox.create({
+      await enqueue({
         data: {
           eventType: 'RECEIPT_CREATED',
           status: 'PENDING',
@@ -240,7 +241,7 @@ export class ReceiptsService {
       throw new BadRequestException('السند ملغي مسبقاً');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return postingTransaction(this.prisma, async (tx, enqueue) => {
       const claimed = await tx.receipt.updateMany({
         where: { id, status: { not: ReceiptStatus.CANCELLED } },
         data: { status: ReceiptStatus.CANCELLED },
@@ -271,7 +272,7 @@ export class ReceiptsService {
         });
       }
 
-      await tx.accountingOutbox.create({ data: { eventType: 'RECEIPT_CANCELLED', status: 'PENDING', payload: { receiptId: receipt.id, companyId: receipt.companyId, branchId: receipt.branchId, receiptNumber: receipt.receiptNumber, amount: Number(receipt.amount), accountCode: updated.account.code, receivedTo: receipt.receivedTo, createdBy: user.id } } });
+      await enqueue({ data: { eventType: 'RECEIPT_CANCELLED', status: 'PENDING', payload: { receiptId: receipt.id, companyId: receipt.companyId, branchId: receipt.branchId, receiptNumber: receipt.receiptNumber, amount: Number(receipt.amount), accountCode: updated.account.code, receivedTo: receipt.receivedTo, createdBy: user.id } } });
 
       return updated;
     });

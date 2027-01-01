@@ -1,3 +1,4 @@
+import { postingTransaction } from '../../accounting/posting-transaction';
 import {
   Injectable,
   BadRequestException,
@@ -359,8 +360,7 @@ export class StockCountService {
   // 4. الاعتماد والترحيل المحاسبي
   // ============================================================
   async approve(id: string, actor: AuthenticatedUser) {
-    const result = await this.prisma.$transaction(
-      async (tx) => {
+    const result = await postingTransaction(this.prisma, async (tx, enqueue) => {
         const stockCount = await tx.stockCount.findUnique({
           where: { id },
           include: { items: true },
@@ -427,7 +427,7 @@ export class StockCountService {
           userId: effectiveUserId || 'system-user',
         };
 
-        const outboxEntry = await tx.accountingOutbox.create({
+        await enqueue({
           data: {
             eventType: 'STOCK_COUNT_APPROVED',
             payload: outboxPayload,
@@ -463,19 +463,13 @@ export class StockCountService {
           },
         });
 
-        return { approvedCount, outboxPayload, outboxId: outboxEntry.id };
+        return { approvedCount };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         timeout: 30000,
       },
     );
-
-    // 4.6 إطلاق الحدث بعد نجاح المعاملة
-    this.eventEmitter.emit('stock.count.approved', {
-      ...result.outboxPayload,
-      outboxId: result.outboxId,
-    });
 
     return result.approvedCount;
   }

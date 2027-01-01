@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import {
   Injectable,
   BadRequestException,
@@ -34,7 +35,7 @@ export class SalesService {
     }
 
     // تنفيذ المعاملة الذرية بكامل خطواتها
-    const sale = await this.prisma.$transaction(async (tx) => {
+    const sale = await postingTransaction(this.prisma, async (tx, enqueue) => {
       // 1. استخراج المعرف الفعلي للفرع والشركة
       let effectiveBranchId = dto.branchId;
       const effectiveCompanyId = actor.companyId;
@@ -382,7 +383,7 @@ export class SalesService {
 
       // 12. تسجيل الحدث في صندوق الصادر المحاسبي (Transactional Outbox)
       if (typeof tx.accountingOutbox?.create === 'function') {
-        await tx.accountingOutbox.create({
+        await enqueue({
           data: {
             eventType: 'SALE_COMPLETED',
             payload: {
@@ -442,26 +443,6 @@ export class SalesService {
 
       return { ...newSale, customerBalance };
     });
-
-    // 14. إطلاق الحدث بعد نجاح المعاملة (Post-Commit Event)
-    try {
-      this.eventEmitter.emit('sale.completed', {
-        saleId: sale.id,
-        invoiceNumber: sale.invoiceNumber,
-        companyId: actor.companyId,
-        branchId: sale.branchId,
-        cashierId: sale.cashierId,
-        grandTotal: sale.grandTotal.toString(),
-        totalCost: sale.items.reduce(
-          (sum, item) => sum.plus(new Prisma.Decimal(item.totalBaseQty || 0).times(item.costPrice)),
-          new Prisma.Decimal(0),
-        ).toString(),
-        payments: dto.payments,
-        timestamp: sale.createdAt,
-      });
-    } catch (error: any) {
-      this.logger.error(`فشل إطلاق حدث المحاسبة (سيتم معالجته عبر Outbox): ${error.message}`);
-    }
 
     return {
       success: true,

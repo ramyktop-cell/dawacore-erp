@@ -1,45 +1,9 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, Navigate, useNavigate } from 'react-router-dom';
-import { BranchStockReportPage } from './pages/reports/BranchStockReportPage';
 import { PosPage } from './pages/PosPage';
 import { CustomerDisplayPage } from './pages/CustomerDisplayPage';
-import { CustomerStatementPage } from './pages/CustomerStatementPage';
-import { CustomersPage } from './pages/CustomersPage';
 import { LoginPage } from './pages/LoginPage';
-import { OpticalFiles } from './pages/OpticalFiles';
-import { OpticalPage } from './pages/OpticalPage';
-import { UsersPage } from './pages/UsersPage';
-import { SettingsPage } from './pages/settings/SettingsPage';
-import { CompaniesPage } from './pages/CompaniesPage';
-import { BranchesPage } from './pages/BranchesPage';
-import { ShiftsPage } from './pages/ShiftsPage';
-import { SalesInvoicesPage } from './pages/SalesInvoicesPage';
-import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
-import { PurchasingOrdersPage } from './pages/PurchasingOrdersPage';
-import { SuppliersPage } from './pages/SuppliersPage';
-import { JournalEntriesPage } from './pages/JournalEntriesPage';
-import { AccountsPage } from './pages/AccountsPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { ExpensesPage } from './pages/ExpensesPage';
-import { ReceiptsPage } from './pages/ReceiptsPage';
-import { ReturnsPage } from './pages/ReturnsPage';
-import { MedicinesPage } from './pages/MedicinesPage';
-import { BatchesPage } from './pages/BatchesPage';
-import { TransfersPage } from './pages/TransfersPage';
-import { StockCountPage } from './pages/StockCountPage';
-import { CountSheetPage } from './pages/CountSheetPage';
-import { OpeningBalancePage } from './pages/opening-balance/OpeningBalancePage';
-import { OpeningBalanceDetailsPage } from './pages/opening-balance/OpeningBalanceDetailsPage';
-import { AccountingReportsPage } from './pages/AccountingReportsPage';
-import { FiscalYearsPage } from './pages/accounting/FiscalYearsPage';
-import { AuditLogsPage } from './pages/AuditLogsPage';
-import { BalanceSheetPage } from './pages/reports/balance-sheet/BalanceSheetPage';
-import { ReportsHubPage } from './pages/reports/ReportsHubPage';
-import { AgingReportPage } from './pages/reports/aging/AgingReportPage';
-import { StockMovementPage } from './pages/reports/stock-movement/StockMovementPage';
-import { ItemCardReportPage } from './pages/reports/ItemCardReportPage';
 
-import { DailySalesPage } from './pages/reports/daily-sales/DailySalesPage';
 import { AppSidebar } from './components/AppSidebar';
 import { usePosStore } from './stores/pos.store';
 import { offlinePosEngine, offlinePosPreviewEnabled } from './services/offline-pos.service';
@@ -50,6 +14,43 @@ import { getCurrentUser, getUserRole } from './utils/permissions';
 import { usePlatformBrand } from './hooks/usePlatformBrand';
 import { trackScreenNavigation, installGlobalAuditHeaders } from './utils/audit-tracker';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
+
+const BranchStockReportPage = React.lazy(() => import('./pages/reports/BranchStockReportPage').then(m => ({ default: m.BranchStockReportPage })));
+const CustomerStatementPage = React.lazy(() => import('./pages/CustomerStatementPage').then(m => ({ default: m.CustomerStatementPage })));
+const CustomersPage = React.lazy(() => import('./pages/CustomersPage').then(m => ({ default: m.CustomersPage })));
+const OpticalFiles = React.lazy(() => import('./pages/OpticalFiles').then(m => ({ default: m.OpticalFiles })));
+const OpticalPage = React.lazy(() => import('./pages/OpticalPage').then(m => ({ default: m.OpticalPage })));
+const UsersPage = React.lazy(() => import('./pages/UsersPage').then(m => ({ default: m.UsersPage })));
+const SettingsPage = React.lazy(() => import('./pages/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const CompaniesPage = React.lazy(() => import('./pages/CompaniesPage').then(m => ({ default: m.CompaniesPage })));
+const BranchesPage = React.lazy(() => import('./pages/BranchesPage').then(m => ({ default: m.BranchesPage })));
+const ShiftsPage = React.lazy(() => import('./pages/ShiftsPage').then(m => ({ default: m.ShiftsPage })));
+const SalesInvoicesPage = React.lazy(() => import('./pages/SalesInvoicesPage').then(m => ({ default: m.SalesInvoicesPage })));
+const PurchaseRequestsPage = React.lazy(() => import('./pages/PurchaseRequestsPage').then(m => ({ default: m.PurchaseRequestsPage })));
+const PurchasingOrdersPage = React.lazy(() => import('./pages/PurchasingOrdersPage').then(m => ({ default: m.PurchasingOrdersPage })));
+const SuppliersPage = React.lazy(() => import('./pages/SuppliersPage').then(m => ({ default: m.SuppliersPage })));
+const JournalEntriesPage = React.lazy(() => import('./pages/JournalEntriesPage').then(m => ({ default: m.JournalEntriesPage })));
+const AccountsPage = React.lazy(() => import('./pages/AccountsPage').then(m => ({ default: m.AccountsPage })));
+const DashboardPage = React.lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
+const ExpensesPage = React.lazy(() => import('./pages/ExpensesPage').then(m => ({ default: m.ExpensesPage })));
+const ReceiptsPage = React.lazy(() => import('./pages/ReceiptsPage').then(m => ({ default: m.ReceiptsPage })));
+const ReturnsPage = React.lazy(() => import('./pages/ReturnsPage').then(m => ({ default: m.ReturnsPage })));
+const MedicinesPage = React.lazy(() => import('./pages/MedicinesPage').then(m => ({ default: m.MedicinesPage })));
+const BatchesPage = React.lazy(() => import('./pages/BatchesPage').then(m => ({ default: m.BatchesPage })));
+const TransfersPage = React.lazy(() => import('./pages/TransfersPage').then(m => ({ default: m.TransfersPage })));
+const StockCountPage = React.lazy(() => import('./pages/StockCountPage').then(m => ({ default: m.StockCountPage })));
+const CountSheetPage = React.lazy(() => import('./pages/CountSheetPage').then(m => ({ default: m.CountSheetPage })));
+const OpeningBalancePage = React.lazy(() => import('./pages/opening-balance/OpeningBalancePage').then(m => ({ default: m.OpeningBalancePage })));
+const OpeningBalanceDetailsPage = React.lazy(() => import('./pages/opening-balance/OpeningBalanceDetailsPage').then(m => ({ default: m.OpeningBalanceDetailsPage })));
+const AccountingReportsPage = React.lazy(() => import('./pages/AccountingReportsPage').then(m => ({ default: m.AccountingReportsPage })));
+const FiscalYearsPage = React.lazy(() => import('./pages/accounting/FiscalYearsPage').then(m => ({ default: m.FiscalYearsPage })));
+const AuditLogsPage = React.lazy(() => import('./pages/AuditLogsPage').then(m => ({ default: m.AuditLogsPage })));
+const BalanceSheetPage = React.lazy(() => import('./pages/reports/balance-sheet/BalanceSheetPage').then(m => ({ default: m.BalanceSheetPage })));
+const ReportsHubPage = React.lazy(() => import('./pages/reports/ReportsHubPage').then(m => ({ default: m.ReportsHubPage })));
+const AgingReportPage = React.lazy(() => import('./pages/reports/aging/AgingReportPage').then(m => ({ default: m.AgingReportPage })));
+const StockMovementPage = React.lazy(() => import('./pages/reports/stock-movement/StockMovementPage').then(m => ({ default: m.StockMovementPage })));
+const ItemCardReportPage = React.lazy(() => import('./pages/reports/ItemCardReportPage').then(m => ({ default: m.ItemCardReportPage })));
+const DailySalesPage = React.lazy(() => import('./pages/reports/daily-sales/DailySalesPage').then(m => ({ default: m.DailySalesPage })));
 
 // مكون التغليف الرئيسي الذي يعرض السايدبار مع الصفحات الإدارية ونقاط البيع
 const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -187,6 +188,11 @@ const AppRoutes: React.FC = () => {
     };
   }, []);
 
+  // Let users type during cold startup. No credentials are sent before activation.
+  if (location.pathname === '/login' && (loadingLicense || licenseStatus?.isActivated)) {
+    return <LoginPage checkingLicense={loadingLicense} />;
+  }
+
   if (loadingLicense) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-slate-900 text-white font-sans" dir="rtl">
@@ -214,9 +220,6 @@ const AppRoutes: React.FC = () => {
   }
 
   // شاشة الدخول وشاشة العميل تفتحان منفصلتين بدون سايدبار
-  if (location.pathname === '/login') {
-    return <LoginPage />;
-  }
 
   if (location.pathname === '/customer-screen') {
     return <CustomerDisplayPage />;
@@ -230,6 +233,7 @@ const AppRoutes: React.FC = () => {
 
   return (
     <MainLayout>
+      <React.Suspense fallback={<div role="status" dir="rtl" className="p-6">جارٍ تحميل الشاشة…</div>}>
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/settings" element={
@@ -687,6 +691,7 @@ const AppRoutes: React.FC = () => {
         {/* المسار الافتراضي لأي رابط غير معروف */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </React.Suspense>
     </MainLayout>
   );
 };

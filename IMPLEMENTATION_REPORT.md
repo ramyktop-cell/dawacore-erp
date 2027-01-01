@@ -266,3 +266,38 @@ Lab ci_test_1854315931 and ci_test_2032145955 only, existing schema backed up be
 Changed IMPLEMENTATION_PLAN.md, IMPLEMENTATION_REPORT.md, REVIEW_REPORT.md, src/accounting/accounting.listener.ts, src/accounting/accounting.service.ts and tools/test-purchase-requests.cjs. Reproduced wrong AP and inventory account selection and missing supplier dimension with non-default branch mapping. Purchases now serialize duplicate listener and outbox handling, verify receipt, honor scoped branch accounts with standard fallback, attach supplier on payable lines, and use receipt date and applicable open fiscal year. No history rewrite. Fresh isolated PostgreSQL migration pair matched Prisma. Real stock, journal, shift, supplier ledger, invoice allocations and statement matched through two idempotent cash payments and failed overpayment.
 ## Calendar regression
 Changed only test/integration/multi-tenant.spec.ts and src/returns/returns.service.spec.ts plus IMPLEMENTATION_PLAN.md, IMPLEMENTATION_REPORT.md and REVIEW_REPORT.md. Use a three-day range around fixture time and current return year with exact prefix and sequence. Local pretest blocked by Prisma download DNS, direct Jest stopped by database guard. Full verification on isolated GitHub PostgreSQL.
+
+## Fast start and immediate accounting — 1fe6d8f base
+Work isolated on perf/fast-start-posting, separate from the unapproved server migration. Vercel Hobby frontend, Render backend and Neon remain untouched. No schema changes. Workflow snapshot under workflow-history/pre-fast-start-1fe6d8f, generated security-route-manifest.json excluded.
+Files
+- IMPLEMENTATION_PLAN.md
+- IMPLEMENTATION_REPORT.md
+- REVIEW_REPORT.md
+- frontend/index.html
+- frontend/src/App.tsx
+- frontend/src/api/licensing.ts
+- frontend/src/pages/LoginPage.tsx
+- src/accounting/accounting.module.ts
+- src/accounting/accounting.service.ts
+- src/accounting/outbox.processor.service.ts
+- src/accounting/posting-transaction.ts
+- src/audit/audit.module.ts
+- src/auth/auth.service.ts
+- src/customers/customers.service.ts
+- src/expenses/expenses.service.ts
+- src/modules/settings/settings.module.ts
+- src/modules/stock-count/stock-count.service.ts
+- src/prisma/prisma.service.ts
+- src/purchasing/purchasing.service.ts
+- src/receipts/receipts.service.ts
+- src/returns/returns.service.ts
+- src/sales/sales-invoices.service.ts
+- src/sales/sales.service.ts
+- src/shifts/shifts.service.ts
+- tools/test-fast-start.cjs
+- tools/test-posting-runtime.cjs
+- tools/test-purchase-requests.cjs
+The page loads 36 screens on demand and retains static POS imports. The login form can be filled while activation is checked. Submission waits for a valid activation. Share pending checks, use the existing server audit and limit company/branch columns. Replace separate audit/settings pools with PrismaModule. Keep the root scheduler only.
+The business transaction stores each event. After successful commit, wait for processing of its id alone. CAS ownership tokens isolate retries and expired leases. A failed journal never undoes or reports a failed committed business transaction. Three unsuccessful attempts leave FAILED for review. The same worker keeps a minute recovery schedule with batches of ten on the running server. Transaction-scoped reference locks serialize duplicate automatic journals. No live queue manually replayed.
+Lab evidence in sibling vercel-lab-0101 on PostgreSQL 16 local port 46318. Baseline and final Vite builds before-fast.log / final-front.log, initial JS gzip 680.63 to 206.55 kB. Backend build fast-build.log. Node tools/test-purchase-requests.cjs direct.log reconciled 640/600/0 and cash 1000/960/360, rollback, concurrent and interrupted delivery. Node tools/test-posting-runtime.cjs runtime-fast.log verified single client, expense 30, receipt 80, cancellation, single journal for concurrent sale delivery and bounded failure. Chrome tests test-fast-start.cjs, test-purchase-requests-ui.cjs and test-optical-orders-ui.cjs passed. Cold production latency, live transactions and end-to-end offline settlement were not tested. No deployment.
+Final local Jest --runInBand returned 0 with 610/610, security suite returned 0 with 27/27. Logs fast-final-jest.log and fast-final-sec.log.

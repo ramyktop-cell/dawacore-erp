@@ -5,7 +5,7 @@ const {ValidationPipe}=require('@nestjs/common');
 const {PurchasingService}=require('../dist/purchasing/purchasing.service');
 const {PurchaseRequestsController,PurchaseRequestDto,DecisionDto,ConvertRequestDto}=require('../dist/purchasing/purchase-requests.controller');
 const url=process.env.DATABASE_URL;
-assert.match(url,/^postgresql:\/\/optical_lab@127\.0\.0\.1:59643\/ci_test_\d+$/);
+assert.match(url,/^postgresql:\/\/optical_lab@127\.0\.0\.1:(?:59643|46318)\/ci_test_\d+$/);
 const db=new PrismaClient({datasourceUrl:url});
 const purchase=new PurchasingService(db,{emit(){}});
 const api=new PurchaseRequestsController(db,purchase);
@@ -96,17 +96,6 @@ async function run(){
   assert.equal(await debt(),0);
   assert.equal(await db.batch.count({where:{branchId:home}}),0);
   await denied(()=>purchase.receiveOrder(po.id,outsider.id,outsider),400);
-  const receive=()=>purchase.receiveOrder(po.id,stock.id,stock);
-  const receipts=await Promise.allSettled([receive(),receive()]);
-  assert.equal(receipts.filter(r=>r.status==='fulfilled').length,1);
-  assert.equal((await linked()).status,'RECEIVED');
-  assert.equal(await debt(),640);
-  const batches=await db.batch.findMany({where:{branchId:home},orderBy:{batchNumber:'asc'}});
-  assert.deepEqual(batches.map(b=>b.quantityInBase),[40,250]);
-  assert.deepEqual(batches.map(b=>Number(b.costPrice)),[15,0.16]);
-  assert.equal(await db.inventoryTransaction.count({where:{branchId:home}}),2);
-  assert.equal(await db.accountingOutbox.count({where:{eventType:'PURCHASE_RECEIVED',payload:{path:['purchaseOrderId'],equals:po.id}}}),1);
-  assert.equal(await db.auditLog.count({where:{entityId:request.id,action:'PURCHASE_REQUEST_CONVERTED'}}),1);
   const {AccountingService}=require('../dist/accounting/accounting.service');
   const {AccountingEventListener}=require('../dist/accounting/accounting.listener');
   const {OutboxProcessorService}=require('../dist/accounting/outbox.processor.service');
@@ -133,8 +122,22 @@ async function run(){
   await db.openingBalance.create({data:{companyId,branchId,status:'POSTED',effectiveDate:new Date(Date.now()-60000),
     documentNumber:'OB-'+randomUUID(),journalEntryId:opening.id,totalDebit:1000,totalCredit:1000,
     items:{create:[{accountId:cash,debit:1000},{accountId:equity,credit:1000},{accountId:ap,referenceType:'SUPPLIER',referenceId:supplierId,debit:0,credit:0}]}}});
+  worker.onModuleInit();
+  const receive=()=>purchase.receiveOrder(po.id,stock.id,stock);
+  const receipts=await Promise.allSettled([receive(),receive()]);
+  assert.equal(receipts.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal((await linked()).status,'RECEIVED');
+  assert.equal(await debt(),640);
+  const batches=await db.batch.findMany({where:{branchId:home},orderBy:{batchNumber:'asc'}});
+  assert.deepEqual(batches.map(b=>b.quantityInBase),[40,250]);
+  assert.deepEqual(batches.map(b=>Number(b.costPrice)),[15,0.16]);
+  assert.equal(await db.inventoryTransaction.count({where:{branchId:home}}),2);
+  assert.equal(await db.accountingOutbox.count({where:{eventType:'PURCHASE_RECEIVED',payload:{path:['purchaseOrderId'],equals:po.id}}}),1);
+  assert.equal(await db.auditLog.count({where:{entityId:request.id,action:'PURCHASE_REQUEST_CONVERTED'}}),1);
   const event=await db.accountingOutbox.findFirstOrThrow({where:{eventType:'PURCHASE_RECEIVED',payload:{path:['purchaseOrderId'],equals:po.id}}});
-  await worker.processOutbox();
+  assert.equal(event.status,'PROCESSED','must post before any scheduled run');
+  assert.match(event.processedBy,/^direct-/);
+  await Promise.all([worker.processOutbox(),db.postCommittedEvent(event.id)]);
   assert.equal((await db.accountingOutbox.findUnique({where:{id:event.id}})).status,'PROCESSED');
   await listener.handlePurchaseReceived(event.payload);
   const check=async paid=>{
@@ -184,6 +187,35 @@ async function run(){
   await check(640);
   assert.equal(await db.cashMovement.count({where:{shiftId:shift.id,type:'CASH_OUT'}}),2);
   assert.equal(await db.journalEntry.count({where:{companyId,source:'SUPPLIER_PAYMENT'}}),2);
+  const {postingTransaction}=require('../dist/accounting/posting-transaction');
+  const events=db.accountingOutbox;
+  const before=await events.count();
+  await assert.rejects(postingTransaction(db,async (tx,enqueue)=>{
+    await enqueue({data:{eventType:event.eventType,payload:event.payload}});
+    throw new Error('simulated rollback');
+  }),/simulated rollback/);
+  assert.equal(await events.count(),before);
+  const retryId=randomUUID();
+  const original=listener.handlePurchaseReceived.bind(listener);
+  listener.handlePurchaseReceived=async()=>{throw new Error('simulated posting failure')};
+  const committed=await postingTransaction(db,async (tx,enqueue)=>{
+    await enqueue({data:{id:retryId,eventType:event.eventType,payload:event.payload}});
+    return 'committed';
+  });
+  assert.equal(committed,'committed');
+  const read=()=>events.findUniqueOrThrow({where:{id:retryId}});
+  assert.equal((await read()).status,'PENDING');
+  assert.equal((await read()).retryCount,1);
+  listener.handlePurchaseReceived=original;
+  await Promise.all([worker.processOutbox(),worker.processOutbox(),db.postCommittedEvent(retryId)]);
+  assert.equal((await read()).status,'PROCESSED');
+  assert.equal((await read()).error,null);
+  await events.update({where:{id:retryId},data:{status:'PROCESSING',processedAt:null,createdAt:new Date(Date.now()-700000)}});
+  await worker.processOutbox();
+  assert.equal((await read()).status,'PROCESSED');
+  await check(640);
+  worker.onModuleDestroy();
+  console.log('PASS direct before cron, rollback, failed posting, competing retries and stale lease');
   console.log('PASS supplier, approval and rollback, one conversion, one receipt, 40 units + 250g, debt 0 -> 640, one outbox');
   console.log('PASS requests: validation, isolated catalog and lists, roles, approval races, retries, rejection, audit and no posting');
 }

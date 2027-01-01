@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import { Injectable, BadRequestException, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
@@ -190,31 +191,33 @@ export class ShiftsService {
       throw new BadRequestException('يجب إغلاق الوردية أولاً قبل اعتمادها');
     }
 
-    const updated = await this.prisma.shift.update({
-      where: { id },
-      data: {
-        status: ShiftStatus.APPROVED,
-        approvedAt: new Date(),
+    return postingTransaction(this.prisma, async (tx, enqueue) => {
+      const updated = await tx.shift.update({
+        where: { id, companyId: actor.companyId, status: ShiftStatus.CLOSED },
+        data: {
+          status: ShiftStatus.APPROVED,
+          approvedAt: new Date(),
+          approvedBy: dto.approvedBy,
+          notes: dto.notes ? `${shift.notes || ''} | اعتماد: ${dto.notes}` : shift.notes,
+        },
+        include: {
+          branch: { select: { id: true, name: true } },
+          user: { select: { id: true, name: true } },
+        },
+      });
+
+      await enqueue({ data: { eventType: 'SHIFT_APPROVED', payload: {
+        shiftId: updated.id,
+        companyId: updated.companyId,
+        branchId: updated.branchId,
+        cashierId: updated.userId,
         approvedBy: dto.approvedBy,
-        notes: dto.notes ? `${shift.notes || ''} | اعتماد: ${dto.notes}` : shift.notes,
-      },
-      include: {
-        branch: { select: { id: true, name: true } },
-        user: { select: { id: true, name: true } },
-      },
-    });
+        cashDifference: updated.cashDifference?.toString() || '0',
+        difference: Number(updated.cashDifference || 0),
+      } } });
 
-    this.eventEmitter.emit('shift.approved', {
-      shiftId: updated.id,
-      companyId: updated.companyId,
-      branchId: updated.branchId,
-      cashierId: updated.userId,
-      approvedBy: dto.approvedBy,
-      cashDifference: updated.cashDifference?.toString() || '0',
-      difference: Number(updated.cashDifference || 0),
+      return updated;
     });
-
-    return updated;
   }
 
   /**

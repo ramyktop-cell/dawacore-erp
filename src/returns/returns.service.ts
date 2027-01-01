@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import { AuthenticatedUser } from '../auth/security.policy';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -66,8 +67,7 @@ export class ReturnsService {
     // ==========================================
     // تنفيذ العملية بالكامل داخل معاملة ذرية واحدة
     // ==========================================
-    const result = await this.prisma.$transaction(
-      async (tx) => {
+    const result = await postingTransaction(this.prisma, async (tx, enqueue) => {
         // ------------------------------------------
         // 1. قفل الفاتورة الأصلية تشاؤمياً (Pessimistic Locking)
         // ------------------------------------------
@@ -315,7 +315,7 @@ export class ReturnsService {
           userId: effectiveUserId,
         };
 
-        const outboxEntry = await tx.accountingOutbox.create({
+        await enqueue({
           data: {
             eventType: 'SALE_RETURNED',
             payload: outboxPayload,
@@ -323,40 +323,13 @@ export class ReturnsService {
           },
         });
 
-        return {
-          salesReturn,
-          outboxPayload,
-          outboxId: outboxEntry.id,
-        };
+        return { salesReturn };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         timeout: 15000,
       },
     );
-
-    // ==========================================
-    // 10. إطلاق الحدث بعد نجاح الـ Commit بالكامل
-    // ==========================================
-    try {
-      await this.prisma.accountingOutbox.update({
-        where: { id: result.outboxId },
-        data: {
-          status: 'PROCESSING',
-          processedBy: 'instant-emit',
-        },
-      });
-    } catch (error: any) {
-      this.logger.warn(
-        `فشل تحديث حالة الـ Outbox ${result.outboxId}: ${error.message}. سيتولى الـ Worker المعالجة.`,
-      );
-    }
-
-    // إطلاق الحدث للمعالجة الفورية
-    this.eventEmitter.emit('sale.returned', {
-      ...result.outboxPayload,
-      outboxId: result.outboxId,
-    });
 
     return {
       success: true,

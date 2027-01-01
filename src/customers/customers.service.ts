@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import { Injectable, NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -273,7 +274,7 @@ export class CustomersService {
     const previousDebtDec = new Prisma.Decimal(customer.currentDebt);
     if (paymentAmountDec.greaterThan(previousDebtDec)) throw new BadRequestException('مبلغ السند أكبر من مديونية العميل الحالية');
 
-    return this.prisma.$transaction(async (tx) => {
+    return postingTransaction(this.prisma, async (tx, enqueue) => {
       // 1. توليد رقم تسلسلي فريد لسند القبض
       let seqNumber = 1;
       try {
@@ -368,7 +369,7 @@ export class CustomersService {
       }
 
       // 6. صندوق صادر محاسبي دائم داخل نفس المعاملة؛ لا تضيع الحركة عند تعطل الترحيل.
-      await tx.accountingOutbox.create({
+      await enqueue({
         data: {
           eventType: 'CUSTOMER_PAYMENT_RECEIVED',
           status: 'PENDING',

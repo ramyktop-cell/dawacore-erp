@@ -50,6 +50,9 @@ export class AccountingService {
       // 2. توليد رقم قيد تسلسلي (JV-2026-0001)
       const currentYear = new Date().getFullYear();
       if (data.referenceId) {
+        // Serialize concurrent deliveries of the same document, including lease recovery.
+        const reference = JSON.stringify([data.companyId, data.source, data.referenceId]);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${reference}, 0))`;
         const existing = await tx.journalEntry.findFirst({
           where: { companyId: data.companyId, source: data.source, referenceId: data.referenceId },
           include: { lines: true },

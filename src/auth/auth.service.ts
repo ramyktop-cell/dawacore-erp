@@ -41,7 +41,10 @@ export class AuthService {
         isActive: true,
         ...(companyId ? { companyId } : {}),
       },
-      include: { company: true, branch: true },
+      include: {
+        company: { select: { name: true, logoUrl: true } },
+        branch: { select: { name: true } },
+      },
     });
     const matches = [];
     for (const candidate of candidates) {
@@ -154,6 +157,8 @@ export class AuthService {
         userName: user.name,
         userRole: user.role,
         actionLabel: 'تسجيل دخول',
+        screenName: 'شاشة تسجيل الدخول',
+        path: '/login',
         summary: `قام المستخدم (${user.name}) بتسجيل الدخول للنظام بنجاح`,
       },
     });

@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -168,7 +169,7 @@ export class PurchasingService {
     const additionalExpenses = Number(order.additionalExpenses || 0);
     const isLandedCost = (order.expenseAllocationMethod || 'LANDED_COST') === 'LANDED_COST';
 
-    return await this.prisma.$transaction(async (tx) => {
+    return await postingTransaction(this.prisma, async (tx, enqueue) => {
       const locked = await tx.$queryRaw<Array<{status:string}>>`SELECT status FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`;
       if (!locked.length || locked[0].status !== 'PENDING') throw new BadRequestException('أمر الشراء استُلم أو أُلغي مسبقاً');
       for (const item of order.items) {
@@ -283,7 +284,7 @@ export class PurchasingService {
       });
 
       // صندوق صادر محاسبي دائم داخل معاملة الاستلام نفسها.
-      await tx.accountingOutbox.create({
+      await enqueue({
         data: {
           eventType: 'PURCHASE_RECEIVED',
           status: 'PENDING',

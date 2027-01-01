@@ -1,3 +1,4 @@
+import { postingTransaction } from '../accounting/posting-transaction';
 import {
   Injectable,
   NotFoundException,
@@ -83,7 +84,7 @@ export class ExpensesService {
     const expenseNumber = `EXP-${year}-${String(sequence.lastValue).padStart(5, '0')}`;
 
     // 5. الحفظ في قاعدة البيانات في معاملة ذرية Transaction
-    const expense = await this.prisma.$transaction(async (tx) => {
+    const expense = await postingTransaction(this.prisma, async (tx, enqueue) => {
       const created = await tx.expense.create({
         data: {
           companyId: dto.companyId,
@@ -138,7 +139,7 @@ export class ExpensesService {
       }
 
       if (shouldAutoApprove) {
-        await tx.accountingOutbox.create({
+        await enqueue({
           data: {
             eventType: 'EXPENSE_CREATED',
             status: 'PENDING',
@@ -183,7 +184,7 @@ export class ExpensesService {
       throw new BadRequestException('السند ليس في حالة انتظار الاعتماد');
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const updated = await postingTransaction(this.prisma, async (tx, enqueue) => {
       const claimed = await tx.expense.updateMany({
         where: { id, status: ExpenseStatus.PENDING },
         data: {
@@ -217,7 +218,7 @@ export class ExpensesService {
         });
       }
 
-      await tx.accountingOutbox.create({ data: { eventType: 'EXPENSE_CREATED', status: 'PENDING', payload: { expenseId: res.id, companyId: res.companyId, branchId: res.branchId, expenseNumber: res.expenseNumber, amount: Number(res.amount), accountCode: res.account.code, accountId: res.account.id, paidFrom: res.paidFrom, description: res.description || res.expenseType, createdBy: user.id } } });
+      await enqueue({ data: { eventType: 'EXPENSE_CREATED', status: 'PENDING', payload: { expenseId: res.id, companyId: res.companyId, branchId: res.branchId, expenseNumber: res.expenseNumber, amount: Number(res.amount), accountCode: res.account.code, accountId: res.account.id, paidFrom: res.paidFrom, description: res.description || res.expenseType, createdBy: user.id } } });
 
       return res;
     });
