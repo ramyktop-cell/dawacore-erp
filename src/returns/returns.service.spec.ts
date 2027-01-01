@@ -9,6 +9,7 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
   let service: ReturnsService;
   let prisma: PrismaService;
 
+  const expectedReturnNumber = `RET-${new Date().getFullYear()}-00001`;
   const mockBranchId = '11111111-1111-4111-a111-111111111111';
   const mockCashierId = '22222222-2222-4222-a222-222222222222';
   const mockShiftId = '33333333-3333-4333-a333-333333333333';
@@ -118,7 +119,7 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
         saleReturn: {
           create: jest.fn().mockResolvedValue({
             id: 'ret-1',
-            returnNumber: 'RET-2026-00001',
+            returnNumber: expectedReturnNumber,
             totalRefund: new Prisma.Decimal('100.00'),
             refundMethod: PaymentMethod.CASH,
           }),
@@ -152,7 +153,7 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.returnNumber).toBe('RET-2026-00001');
+      expect(result.returnNumber).toBe(expectedReturnNumber);
 
       // Verify batch increment
       expect(txMock.batch.update).toHaveBeenCalledWith({
@@ -172,7 +173,7 @@ describe('ReturnsService (Return Integrity Matrix)', () => {
           quantity: 1,
           runningBalance: 10,
           unitCost: new Prisma.Decimal('60.00'),
-          referenceId: 'RET-2026-00001',
+          referenceId: expectedReturnNumber,
           userId: mockCashierId,
           notes: 'مرتجع مبيعات سليم - أضيف للمخزون',
         },

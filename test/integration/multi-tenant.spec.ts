@@ -20,8 +20,11 @@ import {
 // Constants
 // ─────────────────────────────────────────────────────────────
 
-const FROM_DATE = '2026-01-01';
-const TO_DATE = '2026-12-31';
+// Sales use the database clock. Include adjacent dates across UTC and branch midnight.
+const fixtureTime = Date.now();
+const day = 86_400_000;
+const FROM_DATE = new Date(fixtureTime - day).toISOString().slice(0, 10);
+const TO_DATE = new Date(fixtureTime + day).toISOString().slice(0, 10);
 
 const FILTERS = { fromDate: FROM_DATE, toDate: TO_DATE };
 
