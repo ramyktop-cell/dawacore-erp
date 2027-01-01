@@ -1,6 +1,11 @@
 const assert = require('node:assert/strict');
 const {randomUUID, randomBytes} = require('node:crypto');
-assert.equal(process.env.DATABASE_URL,'postgresql://optical_lab@127.0.0.1:46318/ci_test_1071303');
+if (process.env.GITHUB_ACTIONS === 'true') {
+  assert.equal(process.env.NODE_ENV, 'test');
+  assert.equal(process.env.DATABASE_URL, 'postgresql://test:test@127.0.0.1:5433/dawacore_test');
+} else {
+  assert.equal(process.env.DATABASE_URL,'postgresql://optical_lab@127.0.0.1:46318/ci_test_1071303');
+}
 process.env.JWT_SECRET=randomBytes(64).toString('hex');
 process.env.DISABLE_BACKGROUND_JOBS='true';
 const {NestFactory}=require('@nestjs/core');

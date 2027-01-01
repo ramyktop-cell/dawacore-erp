@@ -71,6 +71,11 @@ jobs:
           EOF
       - run: npm run db:test:push
       - run: npm test -- --runInBand
+      - run: npm run build
+      - name: Direct journals, duplicate delivery and supplier reconciliation
+        run: |
+          node --env-file=.env.test tools/test-purchase-requests.cjs
+          node --env-file=.env.test tools/test-posting-runtime.cjs
 
   frontend:
     name: Frontend build and audit

@@ -5,7 +5,12 @@ const {ValidationPipe}=require('@nestjs/common');
 const {PurchasingService}=require('../dist/purchasing/purchasing.service');
 const {PurchaseRequestsController,PurchaseRequestDto,DecisionDto,ConvertRequestDto}=require('../dist/purchasing/purchase-requests.controller');
 const url=process.env.DATABASE_URL;
-assert.match(url,/^postgresql:\/\/optical_lab@127\.0\.0\.1:(?:59643|46318)\/ci_test_\d+$/);
+if (process.env.GITHUB_ACTIONS === 'true') {
+  assert.equal(process.env.NODE_ENV, 'test');
+  assert.equal(process.env.DATABASE_URL, 'postgresql://test:test@127.0.0.1:5433/dawacore_test');
+} else {
+  assert.match(url,/^postgresql:\/\/optical_lab@127\.0\.0\.1:(?:59643|46318)\/ci_test_\d+$/);
+}
 const db=new PrismaClient({datasourceUrl:url});
 const purchase=new PurchasingService(db,{emit(){}});
 const api=new PurchaseRequestsController(db,purchase);

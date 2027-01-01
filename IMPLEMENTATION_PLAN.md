@@ -297,3 +297,6 @@ Allow App.tsx, licensing API, authentication lookup, Prisma service, accounting 
 Scope detail: include frontend/index.html and LoginPage, AuditModule to share the existing Prisma pool, AccountingModule to use the one root scheduler, purchase regression and frontend checks.
 
 Runtime inspection found SettingsModule creates another Prisma client. Import the shared PrismaModule and verify singleton wiring in tools/test-posting-runtime.cjs.
+
+## PLAN_READY — publish fast start and direct posting
+Deploy reviewed d83521e on top of 1fe6d8f. Measure the same login page before and after, verify the Render revision and test posting on isolated GitHub PostgreSQL. Only .github/workflows/ci.yml, tools/test-{posting-runtime,purchase-requests}.cjs, src/app.controller.ts and workflow notes may change. No production transactions, billing, schema or hosting changes. Require passing build, security, isolated posting and UI checks. Verify the public bundle, health, licensing and protected routes. Roll back application changes by forward revert to the previous tree if necessary, retaining all data.
